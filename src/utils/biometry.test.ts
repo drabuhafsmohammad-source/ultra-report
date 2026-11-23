@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculatePvr,
+  calculatePregnancyBiometry,
+  calculateTwinBiometry,
+  msdMmToGaDays,
+  crlMmToGaDays,
+  bpdMmToGaDays,
+  flMmToGaDays,
+  calculateHadlockEfw,
+  formatGaDays,
+} from './biometry';
+import type { PregnancyBiometryData } from '../types/usg';
+
+const basePregnancy = (overrides: Partial<PregnancyBiometryData> = {}): PregnancyBiometryData => ({
+  lmp: '',
+  crlMm: '',
+  gsdMm: '',
+  bpdMm: '',
+  hcMm: '',
+  acMm: '',
+  flMm: '',
+  fhrBpm: '146',
+  eddMode: 'auto',
+  manualEdd: '',
+  manualGa: '',
+  fetalNumber: 'Single',
+  presentation: 'Cephalic',
+  fetalMovements: 'Present / Active',
+  placentaSite: 'Anterior',
+  placentaGrade: 'Grade II',
+  placentaLowerEdge: 'Away from internal os',
+  liquorVolume: 'Adequate',
+  afiCm: '12.5',
+  sdpCm: '',
+  cardiacActivity: 'Present',
+  yolkSac: 'Visualized, normal',
+  cervixLengthMm: '34',
+  cervixLengthCm: '3.4',
+  isTwin: false,
+  twinChorionicity: 'DCDA',
+  twinB: {
+    bpdMm: '',
+    hcMm: '',
+    acMm: '',
+    flMm: '',
+    fhrBpm: '144',
+    presentation: 'Breech',
+    fetalMovements: 'Present / Active',
+    liquorVolume: 'Adequate',
+    afiCm: '',
+    sdpCm: '',
+  },
+  includeAnomalyChecklist: false,
+  anomalyChecklist: {
+    calvarium: 'Appears normal',
+    spine: 'Appears normal',
+    heart: 'Appears normal',
+    stomach: 'Appears normal',
+    kidneys: 'Appears normal',
+    bladder: 'Appears normal',
+    cord: 'Appears normal',
+    extremities: 'Appears normal',
+  },
+  ...overrides,
+});
+
+test('PVR calculator classifies insignificant, borderline, significant, and marked PVR', () => {
+  const normal = calculatePvr({ preVoidMl: '320', postVoidMl: '25' });
+  assert.equal(normal.category, 'normal');
+  assert.equal(normal.voidedMl, 295);
+  assert.equal(normal.residualPercent, 8);
+  assert.equal(normal.impressionLine, null);
+
+  const borderline = calculatePvr({ preVoidMl: '350', postVoidMl: '65' });
+  assert.equal(borderline.category, 'borderline');
+  assert.ok(borderline.impressionLine?.includes('65 ml'));
+
+  const significant = calculatePvr({ preVoidMl: '340', postVoidMl: '115' });
+  assert.equal(significant.category, 'significant');
+  assert.equal(significant.residualPercent, 34);
+  assert.ok(significant.impressionLine?.includes('Significant post-void residual urine'));
+
+  const marked = calculatePvr({ preVoidMl: '480', postVoidMl: '240' });
+  assert.equal(marked.category, 'marked');
+  assert.equal(marked.residualPercent, 50);
+  assert.ok(marked.impressionLine?.includes('Markedly elevated'));
+});
+
+test('1st Trimester CRL and MSD auto-guideline calculate accurate GA and EDD', () => {
+  // CRL 23 mm ~ 9 wks 0 days (63 days)
+  const crlDays = crlMmToGaDays(23);
+  assert.ok(crlDays !== null && crlDays >= 61 && crlDays <= 65);
+
+  const res = calculatePregnancyBiometry(
+    basePregnancy({ crlMm: '23', eddMode: 'auto' }),
+    '2026-05-01',
+    true
+  );
+  assert.equal(res.selectedMethodLabel, 'Auto Guideline (CRL)');
+  assert.equal(res.finalGaDays, crlDays);
+  assert.ok(res.finalEddIso !== null);
+  assert.equal(res.parameterRows.length, 1);
+  assert.equal(res.parameterRows[0].label, 'CRL');
+
+  // MSD fallback when CRL not yet visualized (MSD 14 mm -> 44 days = 6 wks 2 days)
+  assert.equal(msdMmToGaDays(14), 44);
+  const msdRes = calculatePregnancyBiometry(
+    basePregnancy({ gsdMm: '14', crlMm: '', eddMode: 'auto' }),
+    '2026-05-01',
+    true
+  );
+  assert.equal(msdRes.selectedMethodLabel, 'Auto Guideline (MSD)');
+  assert.equal(msdRes.finalGaDays, 44);
+  assert.equal(msdRes.finalGaFormatted, '6 wks 2 days');
+  assert.equal(msdRes.parameterRows[0].label, 'MSD');
+});
+
+test('2nd/3rd Trimester Hadlock composite, EFW in gm & kg, Only BPD, Only FL, LMP, and Manual EDD modes work', () => {
+  const data = basePregnancy({
+    lmp: '2025-10-01',
+    bpdMm: '76',
+    hcMm: '275',
+    acMm: '258',
+    flMm: '58',
+    eddMode: 'auto',
+  });
+
+  const autoRes = calculatePregnancyBiometry(data, '2026-05-01', false);
+  assert.equal(autoRes.selectedMethodLabel, 'Auto Guideline (Hadlock Composite)');
+  assert.ok(autoRes.compositeGaDays !== null && autoRes.compositeGaDays > 195 && autoRes.compositeGaDays < 225);
+  assert.ok(autoRes.efwGrams !== null && autoRes.efwGrams > 1200 && autoRes.efwGrams < 2200);
+  assert.ok(autoRes.efwKg !== null && autoRes.efwKg > 1.2 && autoRes.efwKg < 2.2);
+  assert.ok(autoRes.efwFormatted?.includes('gm (') && autoRes.efwFormatted?.includes('kg)'));
+
+  const bpdRes = calculatePregnancyBiometry({ ...data, eddMode: 'bpd' }, '2026-05-01', false);
+  assert.equal(bpdRes.finalGaDays, bpdMmToGaDays(76));
+  assert.equal(bpdRes.selectedMethodLabel, 'Only BPD (Hadlock)');
+
+  const flRes = calculatePregnancyBiometry({ ...data, eddMode: 'fl' }, '2026-05-01', false);
+  assert.equal(flRes.finalGaDays, flMmToGaDays(58));
+  assert.equal(flRes.selectedMethodLabel, 'Only FL (Hadlock)');
+
+  const lmpRes = calculatePregnancyBiometry({ ...data, eddMode: 'lmp' }, '2026-05-01', false);
+  assert.equal(lmpRes.selectedMethodLabel, 'LMP Based');
+  assert.equal(lmpRes.finalEddIso, '2026-07-08'); // 2025-10-01 + 280 days
+
+  const manualRes = calculatePregnancyBiometry(
+    { ...data, eddMode: 'manual', manualEdd: '2026-07-15', manualGa: '30 wks 2 days' },
+    '2026-05-01',
+    false
+  );
+  assert.equal(manualRes.selectedMethodLabel, 'Manual Override');
+  assert.equal(manualRes.finalEddIso, '2026-07-15');
+  assert.equal(manualRes.finalGaFormatted, '30 wks 2 days');
+});
+
+test('Twin pregnancy calculator computes Twin A, Twin B, and EFW discordance percentage', () => {
+  const twinData = basePregnancy({
+    isTwin: true,
+    fetalNumber: 'Twin',
+    bpdMm: '80',
+    hcMm: '292',
+    acMm: '275',
+    flMm: '61',
+    twinB: {
+      bpdMm: '76',
+      hcMm: '278',
+      acMm: '258',
+      flMm: '58',
+      fhrBpm: '142',
+      presentation: 'Breech',
+      fetalMovements: 'Present / Active',
+      liquorVolume: 'Adequate',
+      afiCm: '11.4',
+      sdpCm: '4.5',
+    },
+  });
+  const twinRes = calculateTwinBiometry(twinData, '2026-05-01');
+  assert.ok(twinRes.twinA.efwGrams !== null && twinRes.twinB.efwGrams !== null);
+  assert.ok(twinRes.twinA.efwGrams! > twinRes.twinB.efwGrams!);
+  assert.ok(twinRes.efwDiscordancePercent !== null && twinRes.efwDiscordancePercent > 5 && twinRes.efwDiscordancePercent < 30);
+});
+
+test('formatGaDays and Hadlock EFW return clinically sensible values', () => {
+  assert.equal(formatGaDays(70), '10 wks 0 days');
+  assert.equal(formatGaDays(71), '10 wks 1 day');
+  const efw = calculateHadlockEfw(85, 310, 300, 66);
+  assert.ok(efw !== null && efw > 2100 && efw < 2900);
+});

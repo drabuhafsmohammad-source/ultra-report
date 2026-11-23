@@ -1,0 +1,1263 @@
+import React from 'react';
+import { Baby, Calculator, ClipboardCheck, Crosshair, RotateCcw, Scan, Users } from 'lucide-react';
+import type {
+  BiradsCategory,
+  BreastScanData,
+  BreastSide,
+  DeliveryMode,
+  EddMode,
+  KubPvrData,
+  PostpartumData,
+  PregnancyBiometryData,
+  SoftTissueScanData,
+  TemplateKind,
+  TwinFetusBiometry,
+} from '../types/usg';
+import {
+  calculatePregnancyBiometry,
+  calculatePvr,
+  calculateTwinBiometry,
+  diffDaysIso,
+  formatGaDays,
+} from '../utils/biometry';
+import {
+  createDefaultAnomalyChecklist,
+  DEFAULT_ANOMALY_CHECKLIST_ITEMS,
+} from '../utils/storage';
+
+interface SpecializedScanPanelsProps {
+  kind: TemplateKind;
+  scanDate: string;
+  kubPvr: KubPvrData;
+  onChangeKubPvr: (updates: Partial<KubPvrData>) => void;
+  pregnancy: PregnancyBiometryData;
+  onChangePregnancy: (updates: Partial<PregnancyBiometryData>) => void;
+  postpartum: PostpartumData;
+  onChangePostpartum: (updates: Partial<PostpartumData>) => void;
+  breast: BreastScanData;
+  onChangeBreast: (updates: Partial<BreastScanData>) => void;
+  softTissue: SoftTissueScanData;
+  onChangeSoftTissue: (updates: Partial<SoftTissueScanData>) => void;
+}
+
+const EDD_MODES: Array<{ value: EddMode; label: string }> = [
+  { value: 'auto', label: 'Auto Guideline' },
+  { value: 'bpd', label: 'Only BPD' },
+  { value: 'fl', label: 'Only FL' },
+  { value: 'lmp', label: 'LMP Based' },
+  { value: 'manual', label: 'Manual Override' },
+];
+
+const PRESENTATION_OPTIONS = ['Cephalic', 'Breech', 'Transverse', 'Oblique', 'Variable'];
+const PLACENTA_SITES = ['Anterior', 'Posterior', 'Fundal', 'Right Lateral', 'Left Lateral'];
+const PLACENTA_EDGES = [
+  'Away from internal os',
+  'Low-lying',
+  'Reaching internal os',
+  'Covering internal os',
+];
+
+const BIRADS_OPTIONS: BiradsCategory[] = [
+  'BI-RADS 1: Negative',
+  'BI-RADS 2: Benign',
+  'BI-RADS 3: Probably Benign',
+  'BI-RADS 4: Suspicious',
+  'BI-RADS 5: Highly Suggestive of Malignancy',
+];
+
+const QUICK_SOFT_TISSUE_SITES = [
+  'Right Forearm',
+  'Scalp',
+  'Upper Back',
+  'Umbilical Region',
+  'Right Inguinal Region',
+  'Right Wrist',
+];
+
+export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
+  kind,
+  scanDate,
+  kubPvr,
+  onChangeKubPvr,
+  pregnancy,
+  onChangePregnancy,
+  postpartum,
+  onChangePostpartum,
+  breast,
+  onChangeBreast,
+  softTissue,
+  onChangeSoftTissue,
+}) => {
+  if (kind === 'breast') {
+    const biradsTone =
+      breast.birads.startsWith('BI-RADS 4') || breast.birads.startsWith('BI-RADS 5')
+        ? 'border-red-300 bg-red-50 text-red-900'
+        : breast.birads.startsWith('BI-RADS 3')
+          ? 'border-amber-300 bg-amber-50 text-amber-900'
+          : 'border-teal-200 bg-teal-50/70 text-teal-900';
+
+    return (
+      <section className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Scan className="h-4 w-4 text-teal-700" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-900">
+              Breast Examination Side &amp; ACR BI-RADS
+            </h2>
+          </div>
+
+          <div
+            className="inline-flex rounded-md bg-slate-100 p-0.5"
+            role="radiogroup"
+            aria-label="Breast examination side"
+          >
+            {(['Bilateral', 'Right Breast', 'Left Breast'] as BreastSide[]).map((sideOpt) => {
+              const active = breast.side === sideOpt;
+              return (
+                <button
+                  key={sideOpt}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onChangeBreast({ side: sideOpt })}
+                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-teal-700 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {sideOpt}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div className="sm:col-span-7">
+            <label htmlFor="breast-birads-select" className="block text-xs font-medium text-slate-600 mb-1">
+              ACR BI-RADS Category (Auto-included in Impression)
+            </label>
+            <select
+              id="breast-birads-select"
+              value={breast.birads}
+              onChange={(e) => onChangeBreast({ birads: e.target.value as BiradsCategory })}
+              className={`h-9 w-full rounded-md border px-2.5 text-xs font-semibold focus:border-teal-600 focus:outline-none ${biradsTone}`}
+            >
+              {BIRADS_OPTIONS.map((opt) => (
+                <option key={opt} value={opt} className="bg-white text-slate-900">
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-5">
+            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              Defaults to <strong className="text-slate-800">BI-RADS 1</strong> when normal. Update category to match sonographic findings.
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (kind === 'soft_tissue') {
+    return (
+      <section className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Crosshair className="h-4 w-4 text-teal-700" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-900">
+              Region / Site of Swelling
+            </h2>
+          </div>
+          <span className="text-xs text-slate-500">Auto-fills findings &amp; impression</span>
+        </div>
+
+        <div className="mt-3 space-y-2">
+          <input
+            id="soft-tissue-site"
+            type="text"
+            aria-label="Region / Site of Swelling"
+            value={softTissue.site}
+            onChange={(e) => onChangeSoftTissue({ site: e.target.value })}
+            placeholder="e.g. Right Forearm, Scalp, Upper Back, Umbilical Region, Right Inguinal Region"
+            className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-slate-500 mr-0.5">Quick sites:</span>
+            {QUICK_SOFT_TISSUE_SITES.map((presetSite) => {
+              const isSelected = softTissue.site.trim().toLowerCase() === presetSite.toLowerCase();
+              return (
+                <button
+                  key={presetSite}
+                  type="button"
+                  onClick={() => onChangeSoftTissue({ site: presetSite })}
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-teal-700 bg-teal-700 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-600 hover:text-teal-800'
+                  }`}
+                >
+                  {presetSite}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (kind === 'kub') {
+    const pvr = calculatePvr(kubPvr);
+    const toneClass =
+      pvr.category === 'marked' || pvr.category === 'significant'
+        ? 'text-red-700 bg-red-50 border-red-200'
+        : pvr.category === 'borderline'
+          ? 'text-amber-800 bg-amber-50 border-amber-200'
+          : 'text-teal-800 bg-teal-50/70 border-teal-200';
+
+    return (
+      <section className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Calculator className="h-4 w-4 text-teal-700" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-900">
+              Bladder Volume &amp; PVR Calculator
+            </h2>
+          </div>
+          <span className="text-xs text-slate-500">Auto-computes residual significance</span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div className="sm:col-span-3">
+            <label htmlFor="kub-prevoid" className="block text-xs font-medium text-slate-600 mb-1">
+              Pre-Void Volume (ml)
+            </label>
+            <input
+              id="kub-prevoid"
+              type="number"
+              min="0"
+              value={kubPvr.preVoidMl}
+              onChange={(e) => onChangeKubPvr({ preVoidMl: e.target.value })}
+              placeholder="e.g. 340"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label htmlFor="kub-postvoid" className="block text-xs font-medium text-slate-600 mb-1">
+              Post-Void / PVR (ml)
+            </label>
+            <input
+              id="kub-postvoid"
+              type="number"
+              min="0"
+              value={kubPvr.postVoidMl}
+              onChange={(e) => onChangeKubPvr({ postVoidMl: e.target.value })}
+              placeholder="e.g. 45"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+            />
+          </div>
+
+          <div className="sm:col-span-6">
+            <div className={`rounded-md border px-3 py-2 text-xs ${toneClass}`}>
+              <div className="font-semibold">{pvr.significanceLabel}</div>
+              {pvr.hasValues && (
+                <div className="mt-0.5 font-mono-tabular opacity-90">
+                  {pvr.voidedMl !== null ? `Voided: ${pvr.voidedMl} ml` : ''}
+                  {pvr.residualPercent !== null ? ` · Residual: ${pvr.residualPercent}%` : ''}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (kind === 'postpartum') {
+    const computedDays =
+      postpartum.deliveryDate && scanDate
+        ? diffDaysIso(postpartum.deliveryDate, scanDate)
+        : null;
+    const effectiveDays =
+      postpartum.postpartumDays.trim() ||
+      (computedDays !== null && computedDays >= 0 ? String(computedDays) : '');
+
+    const setMode = (mode: DeliveryMode) => {
+      onChangePostpartum({ deliveryMode: mode });
+    };
+
+    return (
+      <section className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Baby className="h-4 w-4 text-teal-700" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-900">
+              Postpartum / Puerperium Clinical Context
+            </h2>
+          </div>
+
+          {/* Mode of Delivery Selector */}
+          <div
+            className="inline-flex rounded-md bg-slate-100 p-0.5"
+            role="radiogroup"
+            aria-label="Mode of Delivery"
+          >
+            {(['Post-NVD', 'Post-LSCS'] as DeliveryMode[]).map((mode) => {
+              const active = postpartum.deliveryMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setMode(mode)}
+                  className={`rounded px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-teal-700 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {mode}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div className="sm:col-span-4">
+            <label htmlFor="pp-delivery-date" className="block text-xs font-medium text-slate-600 mb-1">
+              Delivery Date (optional)
+            </label>
+            <input
+              id="pp-delivery-date"
+              type="date"
+              value={postpartum.deliveryDate}
+              onChange={(e) => {
+                const nextDate = e.target.value;
+                const days = nextDate && scanDate ? diffDaysIso(nextDate, scanDate) : null;
+                onChangePostpartum({
+                  deliveryDate: nextDate,
+                  postpartumDays: days !== null && days >= 0 ? String(days) : postpartum.postpartumDays,
+                });
+              }}
+              className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label htmlFor="pp-days" className="block text-xs font-medium text-slate-600 mb-1">
+              Postpartum Day
+            </label>
+            <div className="inline-flex w-full items-center">
+              <span className="inline-flex h-8 items-center rounded-l-md border border-r-0 border-slate-300 bg-slate-100 px-2 text-xs font-medium text-slate-600">
+                Day
+              </span>
+              <input
+                id="pp-days"
+                type="number"
+                min="0"
+                value={effectiveDays}
+                onChange={(e) => onChangePostpartum({ postpartumDays: e.target.value })}
+                placeholder="e.g. 7"
+                className="h-8 w-full rounded-r-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="sm:col-span-5">
+            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+              {postpartum.deliveryMode === 'Post-LSCS' ? (
+                <span>
+                  <strong className="text-teal-800">Post-LSCS active:</strong> LSCS Scar Site &amp;
+                  Incision Site fields included below.
+                </span>
+              ) : (
+                <span>
+                  <strong className="text-slate-800">Post-NVD active:</strong> Switch to{' '}
+                  <strong>Post-LSCS</strong> to evaluate uterine scar &amp; abdominal incision.
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (kind === 'early_pregnancy' || kind === 'pregnancy_profile') {
+    const isEarly = kind === 'early_pregnancy';
+    const isTwin = !isEarly && Boolean(pregnancy.isTwin);
+    const bio = calculatePregnancyBiometry(pregnancy, scanDate, isEarly);
+    const twinBio = isTwin ? calculateTwinBiometry(pregnancy, scanDate) : null;
+
+    const updateTwinB = (patch: Partial<TwinFetusBiometry>) => {
+      onChangePregnancy({
+        twinB: {
+          ...pregnancy.twinB,
+          ...patch,
+        },
+      });
+    };
+
+    const updateAnomalyItem = (key: string, value: string) => {
+      onChangePregnancy({
+        anomalyChecklist: {
+          ...pregnancy.anomalyChecklist,
+          [key]: value,
+        },
+      });
+    };
+
+    return (
+      <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+        {/* Header Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Calculator className="h-4 w-4 text-teal-700" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-900">
+              {isEarly
+                ? '1st Trimester Biometry & EDD Calculator'
+                : 'Obstetric Biometry (Hadlock), EFW & EDD'}
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Single / Twin Toggle (Pregnancy Profile) */}
+            {!isEarly && (
+              <div
+                className="inline-flex rounded-md bg-slate-100 p-0.5"
+                role="radiogroup"
+                aria-label="Fetal gestation count"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!isTwin}
+                  onClick={() =>
+                    onChangePregnancy({ isTwin: false, fetalNumber: 'Single' })
+                  }
+                  className={`rounded px-2.5 py-0.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    !isTwin
+                      ? 'bg-white text-teal-800 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Single
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isTwin}
+                  onClick={() =>
+                    onChangePregnancy({ isTwin: true, fetalNumber: 'Twin' })
+                  }
+                  className={`inline-flex items-center gap-1 rounded px-2.5 py-0.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    isTwin
+                      ? 'bg-teal-700 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Users className="h-3 w-3" />
+                  Twin
+                </button>
+              </div>
+            )}
+
+            {/* EDD Calculation Mode Selector */}
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="edd-mode-select" className="text-xs font-medium text-slate-500">
+                EDD Mode
+              </label>
+              <select
+                id="edd-mode-select"
+                value={pregnancy.eddMode}
+                onChange={(e) => onChangePregnancy({ eddMode: e.target.value as EddMode })}
+                className="h-7 rounded-md border border-slate-300 bg-slate-50 px-2 text-xs font-semibold text-slate-800 focus:border-teal-600 focus:outline-none"
+              >
+                {EDD_MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* 1st Trimester Early Pregnancy Inputs */}
+        {isEarly && (
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+            <div className="col-span-2">
+              <label htmlFor="preg-lmp" className="block text-xs font-medium text-slate-600 mb-1">
+                LMP Date (optional)
+              </label>
+              <input
+                id="preg-lmp"
+                type="date"
+                value={pregnancy.lmp}
+                onChange={(e) => onChangePregnancy({ lmp: e.target.value })}
+                className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="preg-gsd" className="block text-xs font-medium text-slate-600 mb-1">
+                MSD (mm)
+              </label>
+              <input
+                id="preg-gsd"
+                type="number"
+                step="0.1"
+                value={pregnancy.gsdMm}
+                onChange={(e) => onChangePregnancy({ gsdMm: e.target.value })}
+                placeholder="24"
+                className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+              {bio.msdGaDays !== null && (
+                <div className="mt-0.5 text-[10px] font-mono-tabular text-teal-700">
+                  {formatGaDays(bio.msdGaDays)}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="preg-crl" className="block text-xs font-medium text-slate-600 mb-1">
+                CRL (mm)
+              </label>
+              <input
+                id="preg-crl"
+                type="number"
+                step="0.1"
+                value={pregnancy.crlMm}
+                onChange={(e) => onChangePregnancy({ crlMm: e.target.value })}
+                placeholder="23"
+                className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+              {bio.crlGaDays !== null && (
+                <div className="mt-0.5 text-[10px] font-mono-tabular text-teal-700">
+                  {formatGaDays(bio.crlGaDays)}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="preg-fhr-early" className="block text-xs font-medium text-slate-600 mb-1">
+                FHR (bpm)
+              </label>
+              <input
+                id="preg-fhr-early"
+                type="number"
+                value={pregnancy.fhrBpm}
+                onChange={(e) => onChangePregnancy({ fhrBpm: e.target.value })}
+                placeholder="152"
+                className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="preg-cardiac" className="block text-xs font-medium text-slate-600 mb-1">
+                Cardiac
+              </label>
+              <select
+                id="preg-cardiac"
+                value={pregnancy.cardiacActivity}
+                onChange={(e) => onChangePregnancy({ cardiacActivity: e.target.value })}
+                className="h-8 w-full rounded-md border border-slate-300 bg-white px-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+              >
+                <option value="Present">Present</option>
+                <option value="Absent">Absent</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* 2nd/3rd Trimester SINGLE Pregnancy Inputs */}
+        {!isEarly && !isTwin && (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+              <div className="col-span-2">
+                <label htmlFor="preg-lmp" className="block text-xs font-medium text-slate-600 mb-1">
+                  LMP Date (optional)
+                </label>
+                <input
+                  id="preg-lmp"
+                  type="date"
+                  value={pregnancy.lmp}
+                  onChange={(e) => onChangePregnancy({ lmp: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="preg-bpd" className="block text-xs font-medium text-slate-600 mb-1">
+                  BPD (mm)
+                </label>
+                <input
+                  id="preg-bpd"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.bpdMm}
+                  onChange={(e) => onChangePregnancy({ bpdMm: e.target.value })}
+                  placeholder="76"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+                {bio.bpdGaDays !== null && (
+                  <div className="mt-0.5 text-[10px] font-mono-tabular text-teal-700">
+                    {formatGaDays(bio.bpdGaDays)}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="preg-hc" className="block text-xs font-medium text-slate-600 mb-1">
+                  HC (mm)
+                </label>
+                <input
+                  id="preg-hc"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.hcMm}
+                  onChange={(e) => onChangePregnancy({ hcMm: e.target.value })}
+                  placeholder="275"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+                {bio.hcGaDays !== null && (
+                  <div className="mt-0.5 text-[10px] font-mono-tabular text-teal-700">
+                    {formatGaDays(bio.hcGaDays)}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="preg-ac" className="block text-xs font-medium text-slate-600 mb-1">
+                  AC (mm)
+                </label>
+                <input
+                  id="preg-ac"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.acMm}
+                  onChange={(e) => onChangePregnancy({ acMm: e.target.value })}
+                  placeholder="258"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+                {bio.acGaDays !== null && (
+                  <div className="mt-0.5 text-[10px] font-mono-tabular text-teal-700">
+                    {formatGaDays(bio.acGaDays)}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="preg-fl" className="block text-xs font-medium text-slate-600 mb-1">
+                  FL (mm)
+                </label>
+                <input
+                  id="preg-fl"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.flMm}
+                  onChange={(e) => onChangePregnancy({ flMm: e.target.value })}
+                  placeholder="58"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+                {bio.flGaDays !== null && (
+                  <div className="mt-0.5 text-[10px] font-mono-tabular text-teal-700">
+                    {formatGaDays(bio.flGaDays)}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: Presentation, FHR, Movements, Placenta Site, Grade */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div>
+                <label htmlFor="preg-presentation" className="block text-xs font-medium text-slate-600 mb-1">
+                  Presentation
+                </label>
+                <select
+                  id="preg-presentation"
+                  value={pregnancy.presentation}
+                  onChange={(e) => onChangePregnancy({ presentation: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  {PRESENTATION_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="preg-fhr" className="block text-xs font-medium text-slate-600 mb-1">
+                  FHR (bpm)
+                </label>
+                <input
+                  id="preg-fhr"
+                  type="number"
+                  value={pregnancy.fhrBpm}
+                  onChange={(e) => onChangePregnancy({ fhrBpm: e.target.value })}
+                  placeholder="146"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="preg-movements" className="block text-xs font-medium text-slate-600 mb-1">
+                  Fetal Movements
+                </label>
+                <select
+                  id="preg-movements"
+                  value={pregnancy.fetalMovements || 'Present / Active'}
+                  onChange={(e) => onChangePregnancy({ fetalMovements: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  <option value="Present / Active">Present / Active</option>
+                  <option value="Reduced">Reduced</option>
+                  <option value="Absent">Absent</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="preg-placenta" className="block text-xs font-medium text-slate-600 mb-1">
+                  Placenta Position
+                </label>
+                <select
+                  id="preg-placenta"
+                  value={pregnancy.placentaSite}
+                  onChange={(e) => onChangePregnancy({ placentaSite: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  {PLACENTA_SITES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="preg-grade" className="block text-xs font-medium text-slate-600 mb-1">
+                  Maturity
+                </label>
+                <select
+                  id="preg-grade"
+                  value={pregnancy.placentaGrade}
+                  onChange={(e) => onChangePregnancy({ placentaGrade: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  <option value="Grade 0">Grade 0</option>
+                  <option value="Grade I">Grade I</option>
+                  <option value="Grade II">Grade II</option>
+                  <option value="Grade III">Grade III</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Row 3: Lower Edge, Liquor, AFI, SDP, Cervix */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div className="col-span-2 sm:col-span-2">
+                <label htmlFor="preg-edge" className="block text-xs font-medium text-slate-600 mb-1">
+                  Placenta Lower Edge
+                </label>
+                <select
+                  id="preg-edge"
+                  value={pregnancy.placentaLowerEdge || 'Away from internal os'}
+                  onChange={(e) => onChangePregnancy({ placentaLowerEdge: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  {PLACENTA_EDGES.map((e) => (
+                    <option key={e} value={e}>
+                      {e}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="preg-afi" className="block text-xs font-medium text-slate-600 mb-1">
+                  AFI (cm)
+                </label>
+                <input
+                  id="preg-afi"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.afiCm}
+                  onChange={(e) => onChangePregnancy({ afiCm: e.target.value })}
+                  placeholder="12.5"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="preg-sdp" className="block text-xs font-medium text-slate-600 mb-1">
+                  SDP (cm)
+                </label>
+                <input
+                  id="preg-sdp"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.sdpCm}
+                  onChange={(e) => onChangePregnancy({ sdpCm: e.target.value })}
+                  placeholder="4.2"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="preg-cx" className="block text-xs font-medium text-slate-600 mb-1">
+                  Cervix (cm)
+                </label>
+                <input
+                  id="preg-cx"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.cervixLengthCm}
+                  onChange={(e) => onChangePregnancy({ cervixLengthCm: e.target.value })}
+                  placeholder="3.5"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* 2nd/3rd Trimester TWIN Pregnancy Side-by-Side Inputs */}
+        {isTwin && twinBio && (
+          <div className="space-y-2.5">
+            {/* Shared Maternal / Chorionicity Row */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div className="col-span-2 sm:col-span-1">
+                <label htmlFor="preg-lmp-twin" className="block text-xs font-medium text-slate-600 mb-1">
+                  LMP Date
+                </label>
+                <input
+                  id="preg-lmp-twin"
+                  type="date"
+                  value={pregnancy.lmp}
+                  onChange={(e) => onChangePregnancy({ lmp: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="twin-chorionicity" className="block text-xs font-medium text-slate-600 mb-1">
+                  Chorionicity
+                </label>
+                <select
+                  id="twin-chorionicity"
+                  value={pregnancy.twinChorionicity || 'DCDA'}
+                  onChange={(e) => onChangePregnancy({ twinChorionicity: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-teal-800 focus:border-teal-600 focus:outline-none"
+                >
+                  <option value="DCDA">DCDA</option>
+                  <option value="MCDA">MCDA</option>
+                  <option value="MCMA">MCMA</option>
+                  <option value="Not determined">Not determined</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="twin-placenta" className="block text-xs font-medium text-slate-600 mb-1">
+                  Placenta
+                </label>
+                <select
+                  id="twin-placenta"
+                  value={pregnancy.placentaSite}
+                  onChange={(e) => onChangePregnancy({ placentaSite: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  {PLACENTA_SITES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="twin-grade" className="block text-xs font-medium text-slate-600 mb-1">
+                  Maturity
+                </label>
+                <select
+                  id="twin-grade"
+                  value={pregnancy.placentaGrade}
+                  onChange={(e) => onChangePregnancy({ placentaGrade: e.target.value })}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  <option value="Grade 0">Grade 0</option>
+                  <option value="Grade I">Grade I</option>
+                  <option value="Grade II">Grade II</option>
+                  <option value="Grade III">Grade III</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="twin-cx" className="block text-xs font-medium text-slate-600 mb-1">
+                  Cervix (cm)
+                </label>
+                <input
+                  id="twin-cx"
+                  type="number"
+                  step="0.1"
+                  value={pregnancy.cervixLengthCm}
+                  onChange={(e) => onChangePregnancy({ cervixLengthCm: e.target.value })}
+                  placeholder="3.4"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Side-by-Side Twin A & Twin B Biometry Columns */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Twin A */}
+              <div className="rounded-md border border-teal-200 bg-teal-50/30 p-2.5 space-y-2">
+                <div className="flex items-center justify-between border-b border-teal-100 pb-1.5">
+                  <span className="text-xs font-bold text-teal-900">Twin A</span>
+                  <span className="text-[11px] font-mono-tabular font-semibold text-teal-800">
+                    {twinBio.twinA.finalGaFormatted}
+                    {twinBio.twinA.efwFormatted ? ` · ${twinBio.twinA.efwFormatted}` : ''}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <div>
+                    <label htmlFor="twinA-bpd" className="block text-[11px] text-slate-600 mb-0.5">BPD</label>
+                    <input
+                      id="twinA-bpd"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.bpdMm}
+                      onChange={(e) => onChangePregnancy({ bpdMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinA-hc" className="block text-[11px] text-slate-600 mb-0.5">HC</label>
+                    <input
+                      id="twinA-hc"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.hcMm}
+                      onChange={(e) => onChangePregnancy({ hcMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinA-ac" className="block text-[11px] text-slate-600 mb-0.5">AC</label>
+                    <input
+                      id="twinA-ac"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.acMm}
+                      onChange={(e) => onChangePregnancy({ acMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinA-fl" className="block text-[11px] text-slate-600 mb-0.5">FL</label>
+                    <input
+                      id="twinA-fl"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.flMm}
+                      onChange={(e) => onChangePregnancy({ flMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div>
+                    <label htmlFor="twinA-pres" className="block text-[11px] text-slate-600 mb-0.5">Presentation</label>
+                    <select
+                      id="twinA-pres"
+                      value={pregnancy.presentation}
+                      onChange={(e) => onChangePregnancy({ presentation: e.target.value })}
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1 text-xs"
+                    >
+                      {PRESENTATION_OPTIONS.map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="twinA-fhr" className="block text-[11px] text-slate-600 mb-0.5">FHR (bpm)</label>
+                    <input
+                      id="twinA-fhr"
+                      type="number"
+                      value={pregnancy.fhrBpm}
+                      onChange={(e) => onChangePregnancy({ fhrBpm: e.target.value })}
+                      placeholder="146"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinA-sdp" className="block text-[11px] text-slate-600 mb-0.5">SDP (cm)</label>
+                    <input
+                      id="twinA-sdp"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.sdpCm}
+                      onChange={(e) => onChangePregnancy({ sdpCm: e.target.value })}
+                      placeholder="4.5"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Twin B */}
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-2.5 space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                  <span className="text-xs font-bold text-slate-900">Twin B</span>
+                  <span className="text-[11px] font-mono-tabular font-semibold text-slate-700">
+                    {twinBio.twinB.finalGaFormatted}
+                    {twinBio.twinB.efwFormatted ? ` · ${twinBio.twinB.efwFormatted}` : ''}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <div>
+                    <label htmlFor="twinB-bpd" className="block text-[11px] text-slate-600 mb-0.5">BPD</label>
+                    <input
+                      id="twinB-bpd"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.twinB.bpdMm}
+                      onChange={(e) => updateTwinB({ bpdMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinB-hc" className="block text-[11px] text-slate-600 mb-0.5">HC</label>
+                    <input
+                      id="twinB-hc"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.twinB.hcMm}
+                      onChange={(e) => updateTwinB({ hcMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinB-ac" className="block text-[11px] text-slate-600 mb-0.5">AC</label>
+                    <input
+                      id="twinB-ac"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.twinB.acMm}
+                      onChange={(e) => updateTwinB({ acMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinB-fl" className="block text-[11px] text-slate-600 mb-0.5">FL</label>
+                    <input
+                      id="twinB-fl"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.twinB.flMm}
+                      onChange={(e) => updateTwinB({ flMm: e.target.value })}
+                      placeholder="mm"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div>
+                    <label htmlFor="twinB-pres" className="block text-[11px] text-slate-600 mb-0.5">Presentation</label>
+                    <select
+                      id="twinB-pres"
+                      value={pregnancy.twinB.presentation}
+                      onChange={(e) => updateTwinB({ presentation: e.target.value })}
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1 text-xs"
+                    >
+                      {PRESENTATION_OPTIONS.map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="twinB-fhr" className="block text-[11px] text-slate-600 mb-0.5">FHR (bpm)</label>
+                    <input
+                      id="twinB-fhr"
+                      type="number"
+                      value={pregnancy.twinB.fhrBpm}
+                      onChange={(e) => updateTwinB({ fhrBpm: e.target.value })}
+                      placeholder="144"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="twinB-sdp" className="block text-[11px] text-slate-600 mb-0.5">SDP (cm)</label>
+                    <input
+                      id="twinB-sdp"
+                      type="number"
+                      step="0.1"
+                      value={pregnancy.twinB.sdpCm}
+                      onChange={(e) => updateTwinB({ sdpCm: e.target.value })}
+                      placeholder="4.2"
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Manual Override Fields */}
+        {pregnancy.eddMode === 'manual' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-md border border-amber-200 bg-amber-50/60 p-2.5">
+            <div>
+              <label htmlFor="manual-edd" className="block text-xs font-medium text-amber-900 mb-1">
+                Manual Override EDD
+              </label>
+              <input
+                id="manual-edd"
+                type="date"
+                value={pregnancy.manualEdd}
+                onChange={(e) => onChangePregnancy({ manualEdd: e.target.value })}
+                className="h-8 w-full rounded-md border border-amber-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="manual-ga" className="block text-xs font-medium text-amber-900 mb-1">
+                Manual Override GA (optional)
+              </label>
+              <input
+                id="manual-ga"
+                type="text"
+                value={pregnancy.manualGa}
+                onChange={(e) => onChangePregnancy({ manualGa: e.target.value })}
+                placeholder="e.g. 28 wks 3 days"
+                className="h-8 w-full rounded-md border border-amber-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Live Computed Obstetric Readout Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-md border border-slate-200 bg-slate-50 p-2.5 text-xs">
+          <div>
+            <div className="text-slate-500">{isTwin ? 'Twin A / B GA' : 'Computed GA'}</div>
+            <div
+              className="mt-0.5 font-mono-tabular font-semibold text-slate-900"
+              data-testid="computed-ga"
+            >
+              {isTwin && twinBio
+                ? `${twinBio.twinA.finalGaFormatted} / ${twinBio.twinB.finalGaFormatted}`
+                : bio.finalGaFormatted}
+            </div>
+          </div>
+          <div>
+            <div className="text-slate-500">Computed EDD</div>
+            <div
+              className="mt-0.5 font-mono-tabular font-semibold text-teal-800"
+              data-testid="computed-edd"
+            >
+              {bio.finalEddDisplay}
+            </div>
+          </div>
+          <div>
+            <div className="text-slate-500">Method</div>
+            <div
+              className="mt-0.5 font-medium text-slate-700 truncate"
+              title={bio.selectedMethodLabel}
+            >
+              {bio.selectedMethodLabel}
+            </div>
+          </div>
+          <div>
+            <div className="text-slate-500">
+              {isEarly
+                ? 'LMP EDD'
+                : isTwin
+                  ? 'EFW Discordance'
+                  : 'Est. Fetal Weight'}
+            </div>
+            <div className="mt-0.5 font-mono-tabular font-semibold text-slate-900">
+              {isEarly
+                ? bio.lmpEddDisplay || '—'
+                : isTwin && twinBio
+                  ? twinBio.efwDiscordancePercent !== null
+                    ? `${twinBio.efwDiscordancePercent}%`
+                    : '—'
+                  : bio.efwFormatted || '—'}
+            </div>
+          </div>
+        </div>
+
+        {/* Optional Compact Basic Anomaly Survey Toggle (2nd/3rd Trimester) */}
+        {!isEarly && (
+          <div className="border-t border-slate-100 pt-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-pressed={pregnancy.includeAnomalyChecklist}
+                data-testid="toggle-anomaly-checklist"
+                onClick={() =>
+                  onChangePregnancy({
+                    includeAnomalyChecklist: !pregnancy.includeAnomalyChecklist,
+                  })
+                }
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  pregnancy.includeAnomalyChecklist
+                    ? 'border-teal-700 bg-teal-700 text-white'
+                    : 'border-dashed border-slate-300 bg-slate-50 text-slate-700 hover:border-teal-600 hover:text-teal-800'
+                }`}
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                {pregnancy.includeAnomalyChecklist
+                  ? 'Basic Anomaly Survey Included'
+                  : '+ Include Basic Anomaly Survey'}
+              </button>
+
+              {pregnancy.includeAnomalyChecklist && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangePregnancy({
+                      anomalyChecklist: createDefaultAnomalyChecklist(),
+                    })
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset All Normal
+                </button>
+              )}
+            </div>
+
+            {pregnancy.includeAnomalyChecklist && (
+              <div
+                data-testid="anomaly-checklist-panel"
+                className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-md border border-slate-200 bg-slate-50/60 p-2.5"
+              >
+                {DEFAULT_ANOMALY_CHECKLIST_ITEMS.map((item) => (
+                  <div key={item.key} className="flex items-center gap-2">
+                    <label
+                      htmlFor={`anom-${item.key}`}
+                      className="w-28 shrink-0 text-xs font-medium text-slate-700"
+                    >
+                      {item.label}
+                    </label>
+                    <input
+                      id={`anom-${item.key}`}
+                      type="text"
+                      value={pregnancy.anomalyChecklist?.[item.key] ?? 'Appears normal'}
+                      onChange={(e) => updateAnomalyItem(item.key, e.target.value)}
+                      className="h-7 flex-1 min-w-0 rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  return null;
+};
