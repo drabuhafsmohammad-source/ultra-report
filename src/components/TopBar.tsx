@@ -14,7 +14,11 @@ import {
   ChevronDown,
   Check,
   Plus,
+  Crown,
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
+import type { AccountRole } from '../types/commercial';
 import type {
   AppSettings,
   DoctorProfile,
@@ -46,6 +50,11 @@ interface TopBarProps {
   lastSavedAt: string | null;
   mobileTab: 'edit' | 'preview';
   onMobileTabChange: (tab: 'edit' | 'preview') => void;
+  accountLabel?: string;
+  accountRole?: AccountRole | null;
+  onOpenAccount?: () => void;
+  onOpenCentreAdmin?: () => void;
+  onOpenSuperAdmin?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -87,6 +96,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   lastSavedAt,
   mobileTab,
   onMobileTabChange,
+  accountLabel,
+  accountRole,
+  onOpenAccount,
+  onOpenCentreAdmin,
+  onOpenSuperAdmin,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -418,11 +432,50 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span className="text-cyan-200 font-semibold tabular-nums">{historyCount + draftsCount}</span>
             </button>
 
+            {accountRole === 'centre_admin' && onOpenCentreAdmin && (
+              <button
+                type="button"
+                onClick={onOpenCentreAdmin}
+                aria-label="Centre Staff Manager"
+                title="Manage Diagnostic Centre Staff & Seats"
+                className="hidden md:inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-500/25 px-2 text-xs font-semibold text-indigo-100 ring-1 ring-indigo-300/35 hover:bg-indigo-500/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">Staff</span>
+              </button>
+            )}
+
+            {accountRole === 'super_admin' && onOpenSuperAdmin && (
+              <button
+                type="button"
+                onClick={onOpenSuperAdmin}
+                aria-label="Super Admin Console"
+                title="Open Super Admin Panel"
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-400/25 px-2 text-xs font-bold text-amber-200 ring-1 ring-amber-300/40 hover:bg-amber-400/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">Admin</span>
+              </button>
+            )}
+
+            {onOpenAccount && (
+              <button
+                type="button"
+                onClick={onOpenAccount}
+                aria-label="Account and Plan"
+                title="Ultra Report Account, Trial & Plan"
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-white/15 px-2 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                <span className="hidden xl:inline max-w-[115px] truncate">{accountLabel || 'Account'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenSettings}
               aria-label="Settings"
-              title="Center, Doctor & Print Settings"
+              title="Center, Doctor, AI Key & Print Settings"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-2 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Settings className="h-3.5 w-3.5 text-cyan-100" aria-hidden="true" />

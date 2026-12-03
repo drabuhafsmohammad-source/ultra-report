@@ -1,15 +1,10 @@
 import React, { useState } from 'react';
-import { X, Sparkles, WifiOff, Loader2, ShieldAlert } from 'lucide-react';
+import { X, Sparkles, WifiOff, Loader2, ShieldAlert, KeyRound } from 'lucide-react';
 import type { OrganDefinition, PatientSex, ScanTemplate } from '../types/usg';
 import { parseLocalShorthand, type LocalParseResult } from '../utils/shorthandParser';
+import { loadPersonalGeminiKey, runByokQuickFill, type AiQuickFillUpdate } from '../utils/aiClient';
 
-export interface AiQuickFillUpdate {
-  organId: string;
-  status: 'normal' | 'abnormal';
-  measurement: string;
-  customFinding: string;
-  impressionLine: string;
-}
+export type { AiQuickFillUpdate };
 
 interface AiAssistModalProps {
   isOpen: boolean;
@@ -21,6 +16,7 @@ interface AiAssistModalProps {
   scanDate: string;
   onApplyLocalParse: (result: LocalParseResult) => void;
   onApplyQuickFill: (updates: AiQuickFillUpdate[], suggestedAdvice: string[]) => void;
+  onOpenAiKeySettings?: () => void;
 }
 
 const EXAMPLE_NOTES = [
@@ -39,12 +35,14 @@ export const AiAssistModal: React.FC<AiAssistModalProps> = ({
   scanDate,
   onApplyLocalParse,
   onApplyQuickFill,
+  onOpenAiKeySettings,
 }) => {
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
+  const hasPersonalKey = Boolean(loadPersonalGeminiKey());
 
   const handleRunQuickFill = async () => {
     const trimmed = notes.trim();
@@ -79,34 +77,26 @@ export const AiAssistModal: React.FC<AiAssistModalProps> = ({
 
     setLoading(true);
     try {
-      const resp = await fetch('/api/ai/quick-fill', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          notes: trimmed,
-          templateName: template.name,
-          patientSex,
-          organs: visibleOrgans.map((o) => ({
-            id: o.id,
-            label: o.label,
-            normalSummary: o.normalCompact,
-          })),
-        }),
+      const data = await runByokQuickFill({
+        notes: trimmed,
+        templateName: template.name,
+        patientSex,
+        organs: visibleOrgans.map((o) => ({
+          id: o.id,
+          label: o.label,
+          normalSummary: o.normalCompact,
+        })),
       });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setError(data?.error || 'Unable to process clinical notes.');
-        return;
-      }
-      const updates: AiQuickFillUpdate[] = Array.isArray(data.organUpdates)
-        ? data.organUpdates
-        : [];
-      const advice: string[] = Array.isArray(data.suggestedAdvice) ? data.suggestedAdvice : [];
-      onApplyQuickFill(updates, advice);
+      onApplyQuickFill(data.organUpdates, data.suggestedAdvice);
       setNotes('');
       onClose();
-    } catch {
-      setError('Network error while connecting to AI Assist. Core reporting and local shorthand work 100% offline.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'BYOK_KEY_MISSING') {
+        setError('Add your free Personal Gemini API Key in Settings → AI Key (30-sec setup) to run AI Quick Fill.');
+      } else {
+        setError(msg || 'Network error while connecting to Gemini API. Core reporting and local shorthand work 100% offline.');
+      }
     } finally {
       setLoading(false);
     }
@@ -160,6 +150,27 @@ export const AiAssistModal: React.FC<AiAssistModalProps> = ({
                   <strong>Patient Privacy Guard:</strong> Do not enter patient names, phone numbers, addresses, or Ref/IDs in AI notes. Enter only anonymized ultrasound findings and measurements.
                 </span>
               </div>
+
+              {!hasPersonalKey && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs text-teal-900">
+                  <span className="flex items-center gap-1.5">
+                    <KeyRound className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                    <span>Need AI structuring? Add your free Personal Gemini API Key (30-sec setup).</span>
+                  </span>
+                  {onOpenAiKeySettings && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAiKeySettings();
+                      }}
+                      className="rounded bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                    >
+                      Add Free Key
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label htmlFor="ai-rough-notes" className="block text-xs font-semibold text-slate-700 mb-1.5">

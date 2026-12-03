@@ -29,6 +29,7 @@ import {
 } from '../utils/smartSearch';
 import { getMacrosForTemplate, type QuickMacro } from '../data/quickMacros';
 import { formatDisplayDate } from '../utils/biometry';
+import { loadPersonalGeminiKey, runByokQuickFill } from '../utils/aiClient';
 import type { AiQuickFillUpdate } from './AiAssistModal';
 
 interface SpeechRecognitionAlternativeLike {
@@ -135,6 +136,7 @@ interface QuickCommandBarProps {
   onClearCameFromSex: () => void;
   onReturnToSex: () => void;
   onTabExitAfterSex: () => void;
+  onOpenAiKeySettings?: () => void;
 }
 
 export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
@@ -155,6 +157,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
   onClearCameFromSex,
   onReturnToSex,
   onTabExitAfterSex,
+  onOpenAiKeySettings,
 }) => {
   const [command, setCommand] = useState('');
   const [isOpen, setIsOpen] = useState(false);
@@ -164,6 +167,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
   const [statusNotice, setStatusNotice] = useState<{
     tone: 'ok' | 'warn';
     text: string;
+    showAiKeyAction?: boolean;
   } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -354,65 +358,53 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
       return;
     }
 
-    setLoadingAi(true);
-    setIsOpen(false);
-    try {
-      const resp = await fetch('/api/ai/quick-fill', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          notes: noteText,
-          templateName: template.name,
-          patientSex,
-          organs: visibleOrgans.map((o) => ({
-            id: o.id,
-            label: o.label,
-            normalSummary: o.normalCompact,
-          })),
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        if (partialLocal?.matched) {
-          onApplyLocalParse(partialLocal);
-          setCommand('');
-          setStatusNotice({
-            tone: 'warn',
-            text: `Applied local shorthand (${partialLocal.summaryParts.join(', ')}). ${data?.error || 'AI fallback unavailable.'}`,
-          });
-        } else {
-          setStatusNotice({
-            tone: 'warn',
-            text:
-              data?.error ||
-              'AI service busy. Use local shorthand (e.g. "fatty liver g2", "gs12") or Quick Macros.',
-          });
-        }
-        return;
-      }
-
-      const updates: AiQuickFillUpdate[] = Array.isArray(data.organUpdates)
-        ? data.organUpdates
-        : [];
-      const advice: string[] = Array.isArray(data.suggestedAdvice) ? data.suggestedAdvice : [];
-      onApplyAiFallback(
-        updates,
-        advice,
-        typeof data.modelUsed === 'string' ? data.modelUsed : undefined
-      );
-      setCommand('');
-      setStatusNotice({
-        tone: 'ok',
-        text: `AI structured ${updates.length} organ finding(s).`,
-      });
-    } catch {
+    if (!loadPersonalGeminiKey()) {
       if (partialLocal?.matched) {
         onApplyLocalParse(partialLocal);
         setCommand('');
       }
+      setIsOpen(false);
       setStatusNotice({
         tone: 'warn',
-        text: 'Could not reach AI fallback. Continue seamlessly with local shorthand or Quick Macros.',
+        text: partialLocal?.matched
+          ? `Applied local shorthand (${partialLocal.summaryParts.join(', ')}). Add your free Gemini Key in Settings → AI Key for full AI notes.`
+          : 'No Personal Gemini Key set. Add your free key in Settings → AI Key (30 sec), or use 0ms shorthand.',
+        showAiKeyAction: true,
+      });
+      return;
+    }
+
+    setLoadingAi(true);
+    setIsOpen(false);
+    try {
+      const data = await runByokQuickFill({
+        notes: noteText,
+        templateName: template.name,
+        patientSex,
+        organs: visibleOrgans.map((o) => ({
+          id: o.id,
+          label: o.label,
+          normalSummary: o.normalCompact,
+        })),
+      });
+
+      onApplyAiFallback(data.organUpdates, data.suggestedAdvice, data.modelUsed);
+      setCommand('');
+      setStatusNotice({
+        tone: 'ok',
+        text: `AI structured ${data.organUpdates.length} organ finding(s) via your personal key.`,
+      });
+    } catch (err) {
+      if (partialLocal?.matched) {
+        onApplyLocalParse(partialLocal);
+        setCommand('');
+      }
+      const errMsg = err instanceof Error ? err.message : '';
+      setStatusNotice({
+        tone: 'warn',
+        text:
+          errMsg ||
+          'Could not reach Gemini API with your personal key. Continue seamlessly with local shorthand or Quick Macros.',
       });
     } finally {
       setLoadingAi(false);
@@ -810,7 +802,16 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
               ) : (
                 <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
               )}
-              <span className="min-w-0 truncate sm:whitespace-normal">{statusNotice.text}</span>
+              <span className="min-w-0 flex-1 truncate sm:whitespace-normal">{statusNotice.text}</span>
+              {statusNotice.showAiKeyAction && onOpenAiKeySettings && (
+                <button
+                  type="button"
+                  onClick={onOpenAiKeySettings}
+                  className="shrink-0 rounded bg-amber-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-800 cursor-pointer"
+                >
+                  Set AI Key
+                </button>
+              )}
             </div>
           )}
         </div>

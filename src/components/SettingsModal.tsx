@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   Plus,
@@ -9,6 +9,11 @@ import {
   UserRound,
   Printer,
   Database,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ExternalLink,
+  CheckCircle2,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -18,11 +23,19 @@ import type {
   ScanTemplate,
 } from '../types/usg';
 import { generateId } from '../utils/storage';
+import {
+  loadPersonalGeminiKey,
+  savePersonalGeminiKey,
+  testPersonalGeminiKey,
+} from '../utils/aiClient';
 import { ConfirmDialog } from './ConfirmDialog';
+
+export type SettingsTab = 'profiles' | 'print' | 'ai' | 'presets' | 'backup';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialTab?: SettingsTab;
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
   customPresets: CustomPresetRecord[];
@@ -32,8 +45,6 @@ interface SettingsModalProps {
   onExportBackup: () => void;
   onImportBackup: (jsonText: string) => { ok: boolean; message: string };
 }
-
-type SettingsTab = 'profiles' | 'print' | 'presets' | 'backup';
 
 function readImageAsDataUrl(file: File, onLoaded: (url: string) => void) {
   const reader = new FileReader();
@@ -48,6 +59,7 @@ function readImageAsDataUrl(file: File, onLoaded: (url: string) => void) {
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
+  initialTab,
   settings,
   onUpdateSettings,
   customPresets,
@@ -57,14 +69,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onExportBackup,
   onImportBackup,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('profiles');
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'profiles');
   const [importStatus, setImportStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState<string>(() => loadPersonalGeminiKey());
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [keyTestStatus, setKeyTestStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [testingKey, setTestingKey] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{
     kind: 'preset' | 'template';
     id: string;
     label: string;
   } | null>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setTab(initialTab);
+    }
+    if (isOpen) {
+      setApiKeyInput(loadPersonalGeminiKey());
+      setKeyTestStatus(null);
+    }
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
@@ -180,6 +206,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             [
               { id: 'profiles', label: 'Doctor & Center Profiles', icon: Building2 },
               { id: 'print', label: 'Print & Pad Margins', icon: Printer },
+              { id: 'ai', label: 'AI Key (BYOK)', icon: KeyRound },
               { id: 'presets', label: `Saved Presets & Templates (${customPresets.length + customTemplates.length})`, icon: UserRound },
               { id: 'backup', label: 'Backup & Restore', icon: Database },
             ] as const
@@ -849,6 +876,120 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="h-4 w-4 accent-teal-700"
                   />
                 </label>
+              </div>
+            </div>
+          )}
+
+          {tab === 'ai' && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-teal-200 bg-teal-50/60 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-display text-sm font-bold text-slate-900">
+                    Personal Gemini API Key (100% Free BYOK)
+                  </h4>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      loadPersonalGeminiKey()
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {loadPersonalGeminiKey() ? 'Personal Key Connected' : 'Not Set (Offline Mode Active)'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  Ultra Report never charges or supplies a shared API key. All presets, Quick Macros, pregnancy biometry, and <strong>0ms Shorthand</strong> (e.g. <code className="rounded bg-white px-1 py-0.5">fl2 gs12</code>) work 100% offline with no key. To enable free-text AI structuring, paste your own free Google Gemini key below:
+                </p>
+
+                <div className="rounded-md border border-teal-200/80 bg-white p-3 space-y-1.5 text-xs text-slate-700">
+                  <div className="font-semibold text-slate-900">30-Second Setup (No Card Needed):</div>
+                  <div>1. Click <strong>Get Free API Key</strong> below and sign in with your normal Gmail.</div>
+                  <div>2. Click <strong>Create API key</strong> → choose <strong>Create API key in new project</strong>.</div>
+                  <div>3. Copy the <code className="rounded bg-slate-100 px-1">AIza...</code> code, paste it below, and click <strong>Save &amp; Test Key</strong>.</div>
+                  <div className="pt-1">
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
+                    >
+                      Get Free API Key (Google AI Studio)
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-4 space-y-3">
+                <label htmlFor="personal-gemini-key" className="block text-xs font-semibold text-slate-700">
+                  Your Personal Gemini API Key
+                </label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      id="personal-gemini-key"
+                      type={showApiKey ? 'text' : 'password'}
+                      value={apiKeyInput}
+                      onChange={(e) => setApiKeyInput(e.target.value)}
+                      placeholder="AIzaSy..."
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white pl-3 pr-9 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={showApiKey ? 'Hide API Key' : 'Show API Key'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={testingKey}
+                    onClick={async () => {
+                      savePersonalGeminiKey(apiKeyInput);
+                      if (!apiKeyInput.trim()) {
+                        setKeyTestStatus({ ok: true, message: 'Personal API key cleared from this browser.' });
+                        return;
+                      }
+                      setTestingKey(true);
+                      const res = await testPersonalGeminiKey(apiKeyInput);
+                      setKeyTestStatus(res);
+                      setTestingKey(false);
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {testingKey ? 'Testing...' : 'Save & Test Key'}
+                  </button>
+                  {apiKeyInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setApiKeyInput('');
+                        savePersonalGeminiKey('');
+                        setKeyTestStatus({ ok: true, message: 'Removed API key from this browser.' });
+                      }}
+                      className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {keyTestStatus && (
+                  <p
+                    className={`text-xs font-medium ${
+                      keyTestStatus.ok ? 'text-teal-700' : 'text-red-700'
+                    }`}
+                  >
+                    {keyTestStatus.message}
+                  </p>
+                )}
+
+                <p className="text-[11px] text-slate-500">
+                  Stored privately in this browser&apos;s localStorage only. Never sent to any third-party server or shared with other users.
+                </p>
               </div>
             </div>
           )}

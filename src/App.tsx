@@ -49,12 +49,20 @@ import { OrganFindingsEditor } from './components/OrganFindingsEditor';
 import { ImpressionEditor } from './components/ImpressionEditor';
 import { A4PrintPreview } from './components/A4PrintPreview';
 import { HistoryModal } from './components/HistoryModal';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { CreateTemplateModal } from './components/CreateTemplateModal';
 import { AiAssistModal, type AiQuickFillUpdate } from './components/AiAssistModal';
+import { AuthGateModal } from './components/AuthGateModal';
+import { UpgradePlanModal } from './components/UpgradePlanModal';
+import { CentreAdminModal } from './components/CentreAdminModal';
+import { SuperAdminModal } from './components/SuperAdminModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import type { QuickMacro } from './data/quickMacros';
 import type { LocalParseResult } from './utils/shorthandParser';
+import type { CommercialStateSnapshot } from './types/commercial';
+import { computeLicenseAccessState } from './utils/commercialLogic';
+import { loadCommercialState, saveCommercialState } from './utils/commercialStore';
+import { computeDeviceFingerprintHash } from './utils/deviceFingerprint';
 
 const DEFAULT_ORGAN: OrganState = {
   status: 'normal',
@@ -112,8 +120,16 @@ export default function App() {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('profiles');
   const [createTplOpen, setCreateTplOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [centreAdminOpen, setCentreAdminOpen] = useState(false);
+  const [superAdminOpen, setSuperAdminOpen] = useState(false);
+  const [commercialState, setCommercialState] = useState<CommercialStateSnapshot>(() =>
+    loadCommercialState('dev_init')
+  );
   const [resetNormalConfirmOpen, setResetNormalConfirmOpen] = useState(false);
   const [activeMacroId, setActiveMacroId] = useState<string | null>(null);
   const [cameFromSex, setCameFromSex] = useState(false);
@@ -122,6 +138,35 @@ export default function App() {
   const settingsMediaModifiedRef = useRef(false);
   const pendingPrintResetRef = useRef(false);
   const lastAutoDayRef = useRef(todayIso());
+
+  useEffect(() => {
+    void computeDeviceFingerprintHash().then((hash) => {
+      setCommercialState((prev) => {
+        if (prev.currentDeviceHash === hash) return prev;
+        const next = { ...prev, currentDeviceHash: hash };
+        saveCommercialState(next);
+        return next;
+      });
+    });
+  }, []);
+
+  const licenseAccess = useMemo(
+    () =>
+      computeLicenseAccessState(
+        commercialState.currentUser,
+        commercialState.currentCentre,
+        Date.now(),
+        commercialState.pricing.graceDays
+      ),
+    [commercialState.currentUser, commercialState.currentCentre, commercialState.pricing.graceDays]
+  );
+
+  const isSoftLocked =
+    (commercialState.enforceLoginGate || commercialState.currentUser !== null) &&
+    !licenseAccess.canPrintAndCreate;
+
+  const isBlockingAuthGate =
+    commercialState.enforceLoginGate && commercialState.currentUser === null;
 
   // Keep report date synced to today's calendar date if the tab stays open past midnight
   useEffect(() => {
@@ -446,12 +491,28 @@ export default function App() {
   );
 
   const handlePrint = useCallback(() => {
+    if (isSoftLocked) {
+      showToast(
+        licenseAccess.lockReason || 'Plan expired or awaiting verification. Please upgrade or sign in.',
+        'error'
+      );
+      if (commercialState.currentUser) setUpgradeOpen(true);
+      else setAuthOpen(true);
+      return;
+    }
     // Save current report as completed when printing if patient name exists
     if (draft.patient.name.trim()) {
       upsertReportRecord('completed');
     }
     window.print();
-  }, [draft.patient.name, upsertReportRecord]);
+  }, [
+    isSoftLocked,
+    licenseAccess.lockReason,
+    commercialState.currentUser,
+    draft.patient.name,
+    upsertReportRecord,
+    showToast,
+  ]);
 
   const handleSaveDraft = () => {
     upsertReportRecord('draft');
@@ -459,11 +520,36 @@ export default function App() {
   };
 
   const handleSaveAndNew = useCallback(() => {
+    if (isSoftLocked) {
+      showToast(
+        licenseAccess.lockReason || 'Plan expired. Renew anytime — old reports remain safe.',
+        'error'
+      );
+      if (commercialState.currentUser) setUpgradeOpen(true);
+      else setAuthOpen(true);
+      return;
+    }
     upsertReportRecord('completed');
     resetDraftForNextPatient('Report archived. Ready for next patient.');
-  }, [upsertReportRecord, resetDraftForNextPatient]);
+  }, [
+    isSoftLocked,
+    licenseAccess.lockReason,
+    commercialState.currentUser,
+    upsertReportRecord,
+    resetDraftForNextPatient,
+    showToast,
+  ]);
 
   const handlePrintAndNext = useCallback(() => {
+    if (isSoftLocked) {
+      showToast(
+        licenseAccess.lockReason || 'Plan expired or awaiting verification.',
+        'error'
+      );
+      if (commercialState.currentUser) setUpgradeOpen(true);
+      else setAuthOpen(true);
+      return;
+    }
     upsertReportRecord('completed');
     pendingPrintResetRef.current = true;
     const finalizeReset = () => {
@@ -979,8 +1065,42 @@ export default function App() {
     [reports]
   );
 
+  const accountPillLabel = commercialState.currentUser
+    ? commercialState.currentUser.role === 'super_admin'
+      ? 'Super Admin'
+      : licenseAccess.effectiveStatus === 'trial'
+        ? `Trial (${licenseAccess.daysRemaining}d)`
+        : licenseAccess.effectiveStatus === 'active'
+          ? `${commercialState.currentCentre ? `${commercialState.currentCentre.maxUsers} Seats` : 'Active'} (${licenseAccess.daysRemaining}d)`
+          : licenseAccess.effectiveStatus.toUpperCase()
+    : 'Login / Trial';
+
   return (
     <div className="print-app-shell flex h-screen flex-col overflow-hidden bg-gradient-to-br from-cyan-50/80 via-slate-50 to-indigo-50/70 text-slate-900">
+      {commercialState.broadcastNotice && (
+        <div className="no-print bg-teal-900 px-4 py-1 text-center text-[11px] font-medium text-cyan-100">
+          {commercialState.broadcastNotice}
+        </div>
+      )}
+      {commercialState.currentUser &&
+        (licenseAccess.isExpiringSoon || !licenseAccess.canPrintAndCreate) &&
+        commercialState.currentUser.role !== 'super_admin' && (
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-amber-100 px-4 py-1.5 text-xs text-amber-950 border-b border-amber-300">
+            <span>
+              {licenseAccess.lockReason ||
+                `Your ${licenseAccess.effectiveStatus} plan ends in ${licenseAccess.daysRemaining} day(s).`}
+            </span>
+            {commercialState.currentUser.role !== 'centre_staff' && (
+              <button
+                type="button"
+                onClick={() => setUpgradeOpen(true)}
+                className="rounded bg-amber-800 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-900 cursor-pointer"
+              >
+                Upgrade / Renew
+              </button>
+            )}
+          </div>
+        )}
       <TopBar
         templates={allTemplates}
         activeTemplate={activeTemplate}
@@ -1000,7 +1120,10 @@ export default function App() {
         onSaveDraft={handleSaveDraft}
         onSaveAndNew={handleSaveAndNew}
         onOpenHistory={() => setHistoryOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          setSettingsInitialTab('profiles');
+          setSettingsOpen(true);
+        }}
         onOpenAiAssist={() => setAiOpen(true)}
         historyCount={completedCount}
         draftsCount={draftsCount}
@@ -1008,6 +1131,11 @@ export default function App() {
         lastSavedAt={lastSavedAt}
         mobileTab={mobileTab}
         onMobileTabChange={setMobileTab}
+        accountLabel={accountPillLabel}
+        accountRole={commercialState.currentUser?.role ?? null}
+        onOpenAccount={() => setAuthOpen(true)}
+        onOpenCentreAdmin={() => setCentreAdminOpen(true)}
+        onOpenSuperAdmin={() => setSuperAdminOpen(true)}
       />
 
       {/* Split-Screen Workspace: Left 55% Data Entry | Right 45% Live A4 Print Preview */}
@@ -1039,6 +1167,10 @@ export default function App() {
             }}
             onTabExitAfterSex={() => {
               document.getElementById('patient-ref')?.focus();
+            }}
+            onOpenAiKeySettings={() => {
+              setSettingsInitialTab('ai');
+              setSettingsOpen(true);
             }}
           />
 
@@ -1317,6 +1449,7 @@ export default function App() {
       <SettingsModal
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        initialTab={settingsInitialTab}
         settings={settings}
         onUpdateSettings={(next) => {
           settingsMediaModifiedRef.current = true;
@@ -1374,6 +1507,43 @@ export default function App() {
         scanDate={draft.patient.date}
         onApplyLocalParse={handleApplyLocalParse}
         onApplyQuickFill={handleApplyQuickFill}
+        onOpenAiKeySettings={() => {
+          setSettingsInitialTab('ai');
+          setSettingsOpen(true);
+        }}
+      />
+
+      <AuthGateModal
+        isOpen={authOpen || isBlockingAuthGate}
+        blockingGate={isBlockingAuthGate}
+        onClose={() => setAuthOpen(false)}
+        commercialState={commercialState}
+        onUpdateCommercialState={setCommercialState}
+        onOpenUpgrade={() => setUpgradeOpen(true)}
+        onOpenCentreAdmin={() => setCentreAdminOpen(true)}
+        onOpenSuperAdmin={() => setSuperAdminOpen(true)}
+      />
+
+      <UpgradePlanModal
+        isOpen={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        commercialState={commercialState}
+        onUpdateCommercialState={setCommercialState}
+      />
+
+      <CentreAdminModal
+        isOpen={centreAdminOpen}
+        onClose={() => setCentreAdminOpen(false)}
+        commercialState={commercialState}
+        onUpdateCommercialState={setCommercialState}
+        onOpenUpgrade={() => setUpgradeOpen(true)}
+      />
+
+      <SuperAdminModal
+        isOpen={superAdminOpen}
+        onClose={() => setSuperAdminOpen(false)}
+        commercialState={commercialState}
+        onUpdateCommercialState={setCommercialState}
       />
 
       <ConfirmDialog
