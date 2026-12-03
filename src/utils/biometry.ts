@@ -133,6 +133,8 @@ export interface PregnancyCalculationResult {
   finalGaFormatted: string;
   finalEddIso: string | null;
   finalEddDisplay: string;
+  eddMarginLabel: string | null;
+  finalEddWithMarginDisplay: string;
   efwGrams: number | null;
   efwKg: number | null;
   efwFormatted: string | null;
@@ -151,6 +153,19 @@ export function formatGaDays(totalDays: number): string {
   const weeks = Math.floor(clamped / 7);
   const days = clamped % 7;
   return `${weeks} wks ${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/**
+ * Ultrasound dating variability / confidence margin around EDD per
+ * ACOG Committee Opinion No. 700 ("Methods for Estimating the Due Date").
+ */
+export function getEddGuidelineMargin(gaDays: number | null): string | null {
+  if (gaDays === null || !Number.isFinite(gaDays) || gaDays < 0) return null;
+  if (gaDays < 63) return '±5 days';      // < 9w0d
+  if (gaDays <= 111) return '±1 wk';      // 9w0d - 15w6d (±7 days)
+  if (gaDays <= 153) return '±10 days';   // 16w0d - 21w6d
+  if (gaDays <= 195) return '±2 wks';     // 22w0d - 27w6d (±14 days)
+  return '±3 wks';                        // >= 28w0d (±21 days)
 }
 
 export function addDaysIso(isoDate: string, days: number): string | null {
@@ -458,6 +473,18 @@ export function calculatePregnancyBiometry(
         : '—';
 
   const finalEddDisplay = finalEddIso ? formatDisplayDate(finalEddIso) : '—';
+  const isUltrasoundDated =
+    finalEddIso !== null &&
+    finalGaDays !== null &&
+    data.eddMode !== 'lmp' &&
+    data.eddMode !== 'manual' &&
+    selectedMethodLabel !== 'Auto Guideline (LMP Fallback)';
+  const eddMarginLabel = isUltrasoundDated ? getEddGuidelineMargin(finalGaDays) : null;
+  const finalEddWithMarginDisplay = finalEddIso
+    ? eddMarginLabel
+      ? `${finalEddDisplay} (${eddMarginLabel})`
+      : finalEddDisplay
+    : '—';
 
   return {
     lmpGaDays,
@@ -476,6 +503,8 @@ export function calculatePregnancyBiometry(
     finalGaFormatted,
     finalEddIso,
     finalEddDisplay,
+    eddMarginLabel,
+    finalEddWithMarginDisplay,
     efwGrams,
     efwKg,
     efwFormatted,

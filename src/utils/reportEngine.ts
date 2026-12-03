@@ -1498,7 +1498,7 @@ export function generateAutoImpression(params: {
       const presB = pregnancy.twinB?.presentation || 'Breech';
       const eddPart =
         !isCardiacAbsent && twinRes.twinA.finalEddDisplay !== '—'
-          ? ` (EDD: ${twinRes.twinA.finalEddDisplay})`
+          ? ` (EDD: ${twinRes.twinA.finalEddDisplay}${twinRes.twinA.eddMarginLabel ? ` ${twinRes.twinA.eddMarginLabel}` : ''})`
           : '';
       summaryLine = `${isCardiacAbsent ? 'Twin intrauterine demise' : 'Live twin intrauterine pregnancy'}${chor}: Twin A${gaA} (${presA}), Twin B${gaB} (${presB})${eddPart}`;
     } else {
@@ -1510,7 +1510,7 @@ export function generateAutoImpression(params: {
       const gaPart = bio.finalGaFormatted !== '—' ? ` of about ${bio.finalGaFormatted}` : '';
       const eddPart =
         !isCardiacAbsent && bio.finalEddDisplay !== '—'
-          ? ` (EDD: ${bio.finalEddDisplay})`
+          ? ` (EDD: ${bio.finalEddDisplay}${bio.eddMarginLabel ? ` ${bio.eddMarginLabel}` : ''})`
           : '';
       const presentationPart =
         !isEarly && pregnancy.presentation

@@ -1700,7 +1700,9 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
               className="mt-0.5 font-mono-tabular font-semibold text-teal-800"
               data-testid="computed-edd"
             >
-              {bio.finalEddDisplay}
+              {isTwin && twinBio
+                ? twinBio.twinA.finalEddWithMarginDisplay
+                : bio.finalEddWithMarginDisplay}
             </div>
           </div>
           <div>

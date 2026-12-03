@@ -530,6 +530,11 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
                           <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
                             {twinResult.twinA.finalEddDisplay}
+                            {twinResult.twinA.eddMarginLabel && (
+                              <span className="text-[8.5pt] font-semibold text-slate-700">
+                                {' '}({twinResult.twinA.eddMarginLabel})
+                              </span>
+                            )}
                           </span>
                         </span>
                       )}
@@ -625,7 +630,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                 {pregResult && !twinResult && (
                   <div className="mb-2 rounded border border-slate-300 bg-slate-50/70 px-3 py-2 text-[8.8pt]">
                     <div
-                      className={`grid gap-x-3 gap-y-1 items-baseline ${
+                      className={`grid gap-x-2 gap-y-1 items-baseline ${
                         hasLmp
                           ? isFetalDemise
                             ? 'grid-cols-3'
@@ -654,6 +659,11 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
                           <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
                             {pregResult.finalEddDisplay}
+                            {pregResult.eddMarginLabel && (
+                              <span className="text-[8.5pt] font-semibold text-slate-700">
+                                {' '}({pregResult.eddMarginLabel})
+                              </span>
+                            )}
                           </span>
                         </div>
                       )}

@@ -10,6 +10,7 @@ import {
   flMmToGaDays,
   calculateHadlockEfw,
   formatGaDays,
+  getEddGuidelineMargin,
 } from './biometry';
 import type { PregnancyBiometryData } from '../types/usg';
 
@@ -261,4 +262,53 @@ test('EFW formatted string includes (±10%) margin in brackets', () => {
     false
   );
   assert.ok(res.efwFormatted?.endsWith('(±10%)'));
+});
+
+test('ACOG Committee Opinion No. 700 EDD dating margin scales accurately by gestational age', () => {
+  assert.equal(getEddGuidelineMargin(45), '±5 days');   // 6w3d
+  assert.equal(getEddGuidelineMargin(62), '±5 days');   // 8w6d
+  assert.equal(getEddGuidelineMargin(63), '±1 wk');     // 9w0d
+  assert.equal(getEddGuidelineMargin(111), '±1 wk');    // 15w6d
+  assert.equal(getEddGuidelineMargin(112), '±10 days'); // 16w0d
+  assert.equal(getEddGuidelineMargin(153), '±10 days'); // 21w6d
+  assert.equal(getEddGuidelineMargin(154), '±2 wks');   // 22w0d
+  assert.equal(getEddGuidelineMargin(195), '±2 wks');   // 27w6d
+  assert.equal(getEddGuidelineMargin(196), '±3 wks');   // 28w0d
+  assert.equal(getEddGuidelineMargin(250), '±3 wks');   // 35w5d
+
+  // Early 1st trimester ~7w (CRL 10 mm) -> ±5 days
+  const earlyRes = calculatePregnancyBiometry(basePregnancy({ crlMm: '10' }), '2026-05-01', true);
+  assert.equal(earlyRes.eddMarginLabel, '±5 days');
+  assert.ok(earlyRes.finalEddWithMarginDisplay.endsWith('(±5 days)'));
+
+  // 1st trimester ~12w (CRL 55 mm) -> ±1 wk
+  const twelveWkRes = calculatePregnancyBiometry(basePregnancy({ crlMm: '55' }), '2026-05-01', true);
+  assert.equal(twelveWkRes.eddMarginLabel, '±1 wk');
+  assert.ok(twelveWkRes.finalEddWithMarginDisplay.endsWith('(±1 wk)'));
+
+  // 3rd trimester (~30w) -> ±3 wks
+  const thirdTriRes = calculatePregnancyBiometry(
+    basePregnancy({ bpdMm: '76', hcMm: '275', acMm: '258', flMm: '58' }),
+    '2026-05-01',
+    false
+  );
+  assert.equal(thirdTriRes.eddMarginLabel, '±3 wks');
+  assert.ok(thirdTriRes.finalEddWithMarginDisplay.endsWith('(±3 wks)'));
+
+  // LMP and Manual modes omit ultrasound dating error margin
+  const lmpRes = calculatePregnancyBiometry(
+    basePregnancy({ lmp: '2025-10-01', eddMode: 'lmp' }),
+    '2026-05-01',
+    false
+  );
+  assert.equal(lmpRes.eddMarginLabel, null);
+  assert.equal(lmpRes.finalEddWithMarginDisplay, lmpRes.finalEddDisplay);
+
+  const manualRes = calculatePregnancyBiometry(
+    basePregnancy({ eddMode: 'manual', manualEdd: '2026-07-10' }),
+    '2026-05-01',
+    false
+  );
+  assert.equal(manualRes.eddMarginLabel, null);
+  assert.equal(manualRes.finalEddWithMarginDisplay, manualRes.finalEddDisplay);
 });
