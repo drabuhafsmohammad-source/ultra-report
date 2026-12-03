@@ -515,21 +515,84 @@ export function parseLocalShorthand(params: {
           handled = pushPreset('right_kidney', 'rk_hdn', { grade }, `${grade} Right Hydronephrosis`);
         }
       }
-    } else if (hasOrgan('kidneys') && /\b(?:hun|hdun|hydroureteronephrosis)\b/i.test(lower)) {
+    } else if (/\b(?:hun|hdun|hydroureteronephrosis)\b/i.test(lower)) {
       const grade = extractGrade(lower, 'Mild') ?? 'Mild';
       const side = extractSide(lower, true) ?? 'Right';
       const num = extractFirstNumber(lower);
-      handled = pushPreset(
-        'kidneys',
-        'kid_hun',
-        { grade, side, ...(num ? { size: num } : {}) },
-        `${grade} ${side} Hydroureteronephrosis`
-      );
-    } else if (hasOrgan('kidneys') && /\b(?:rpd|renal\s+parenchymal|ckd)\b/i.test(lower)) {
+      if (hasOrgan('kidneys')) {
+        handled = pushPreset(
+          'kidneys',
+          'kid_hun',
+          { grade, side, ...(num ? { size: num } : {}) },
+          `${grade} ${side} Hydroureteronephrosis`
+        );
+      } else if (hasOrgan('right_kidney') && hasOrgan('left_kidney')) {
+        if (side === 'Left') {
+          handled = pushPreset('left_kidney', 'lk_hun', { grade, ...(num ? { size: num } : {}) }, `${grade} Left Hydroureteronephrosis`);
+        } else if (side === 'Bilateral') {
+          handled =
+            pushPreset('right_kidney', 'rk_hun', { grade, ...(num ? { size: num } : {}) }, `${grade} Right Hydroureteronephrosis`) &&
+            pushPreset('left_kidney', 'lk_hun', { grade, ...(num ? { size: num } : {}) }, `${grade} Left Hydroureteronephrosis`);
+        } else {
+          handled = pushPreset('right_kidney', 'rk_hun', { grade, ...(num ? { size: num } : {}) }, `${grade} Right Hydroureteronephrosis`);
+        }
+      }
+    } else if (/\b(?:rpd|renal\s+parenchymal|ckd)\b/i.test(lower)) {
       const grade = extractGrade(lower, 'Grade I') ?? 'Grade I';
       const side = extractSide(lower, true) ?? 'Bilateral';
-      handled = pushPreset('kidneys', 'kid_rpd', { grade, side }, `${grade} RPD`);
-      suggestedAdvice.add('Correlate with renal function tests (RFT).');
+      if (hasOrgan('kidneys')) {
+        handled = pushPreset('kidneys', 'kid_rpd', { grade, side }, `${grade} RPD`);
+      } else if (hasOrgan('right_kidney') && hasOrgan('left_kidney')) {
+        if (side === 'Right') {
+          handled = pushPreset('right_kidney', 'rk_rpd', { grade }, `${grade} Right RPD`);
+        } else if (side === 'Left') {
+          handled = pushPreset('left_kidney', 'lk_rpd', { grade }, `${grade} Left RPD`);
+        } else {
+          handled =
+            pushPreset('right_kidney', 'rk_rpd', { grade }, `${grade} Right RPD`) &&
+            pushPreset('left_kidney', 'lk_rpd', { grade }, `${grade} Left RPD`);
+        }
+      }
+      if (handled) suggestedAdvice.add('Correlate with renal function tests (RFT).');
+    } else if (/\b(?:aml|angiomyolipoma)\b/i.test(lower)) {
+      const side = extractSide(lower, true) ?? 'Right';
+      const num = extractFirstNumber(lower);
+      if (hasOrgan('kidneys')) {
+        handled = pushPreset('kidneys', 'kid_aml', { side, ...(num ? { size: num } : {}) }, `${side} Renal AML`);
+      } else if (hasOrgan('right_kidney') && hasOrgan('left_kidney')) {
+        const target = side === 'Left' ? 'left_kidney' : 'right_kidney';
+        const presetId = side === 'Left' ? 'lk_aml' : 'rk_aml';
+        handled = pushPreset(target, presetId, num ? { size: num } : {}, `${side === 'Left' ? 'Left' : 'Right'} Renal AML`);
+      }
+    } else if (/\b(?:ectopic\s+kidney|pelvic\s+kidney)\b/i.test(lower)) {
+      const side = extractSide(lower, false) ?? 'Right';
+      if (hasOrgan('kidneys')) {
+        handled = pushPreset('kidneys', 'kid_ectopic', { side }, `${side} Ectopic Kidney`);
+      } else if (hasOrgan('right_kidney') && hasOrgan('left_kidney')) {
+        const target = side === 'Left' ? 'left_kidney' : 'right_kidney';
+        const presetId = side === 'Left' ? 'lk_ectopic' : 'rk_ectopic';
+        handled = pushPreset(target, presetId, {}, `${side} Ectopic Kidney`);
+      }
+    } else if (/\b(?:contracted\s+kidney|shrunken\s+kidney)\b/i.test(lower)) {
+      const side = extractSide(lower, true) ?? 'Right';
+      const num = extractFirstNumber(lower);
+      if (hasOrgan('kidneys')) {
+        handled = pushPreset('kidneys', 'kid_contracted', { side, ...(num ? { size: num } : {}) }, `${side} Contracted Kidney`);
+      } else if (hasOrgan('right_kidney') && hasOrgan('left_kidney')) {
+        const target = side === 'Left' ? 'left_kidney' : 'right_kidney';
+        const presetId = side === 'Left' ? 'lk_contracted' : 'rk_contracted';
+        handled = pushPreset(target, presetId, num ? { size: num } : {}, `${side === 'Left' ? 'Left' : 'Right'} Contracted Kidney`);
+      }
+    } else if (/\b(?:renal\s+mass|renal\s+sol|rcc)\b/i.test(lower)) {
+      const side = extractSide(lower, false) ?? 'Right';
+      const num = extractFirstNumber(lower);
+      if (hasOrgan('kidneys')) {
+        handled = pushPreset('kidneys', 'kid_mass', { side, ...(num ? { size: num } : {}) }, `${side} Renal Mass`);
+      } else if (hasOrgan('right_kidney') && hasOrgan('left_kidney')) {
+        const target = side === 'Left' ? 'left_kidney' : 'right_kidney';
+        const presetId = side === 'Left' ? 'lk_mass' : 'rk_mass';
+        handled = pushPreset(target, presetId, num ? { size: num } : {}, `${side} Renal Mass`);
+      }
     } else if (/\b(?:renal|kidney|cortical)\s+(?:simple\s+)?cyst\b/i.test(lower)) {
       const side = extractSide(lower, true) ?? 'Right';
       const pole = extractPole(lower);
@@ -570,6 +633,34 @@ export function parseLocalShorthand(params: {
         handled = pushPreset('urinary_bladder', 'ub_stone', num ? { size: num } : {}, 'Vesical Calculus');
       } else if (hasOrgan('kub_bladder')) {
         handled = pushPreset('kub_bladder', 'kub_vesical_stone', num ? { size: num } : {}, 'Vesical Calculus');
+      } else if (hasOrgan('la_bladder')) {
+        handled = pushPreset('la_bladder', 'la_stone', num ? { size: num } : {}, 'Vesical Calculus');
+      }
+    } else if (/\b(?:bladder\s+(?:mass|polyp|growth|tumor)|tcc)\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      if (hasOrgan('urinary_bladder')) {
+        handled = pushPreset('urinary_bladder', 'ub_mass', num ? { size: num } : {}, 'Bladder Mass');
+      } else if (hasOrgan('kub_bladder')) {
+        handled = pushPreset('kub_bladder', 'kub_mass', num ? { size: num } : {}, 'Bladder Mass');
+      } else if (hasOrgan('la_bladder')) {
+        handled = pushPreset('la_bladder', 'la_mass', num ? { size: num } : {}, 'Bladder Mass');
+      }
+    } else if (/\b(?:foley|catheter\s+in[\s-]*situ)\b/i.test(lower)) {
+      if (hasOrgan('urinary_bladder')) {
+        handled = pushPreset('urinary_bladder', 'ub_foley', {}, "Foley's Catheter In-Situ");
+      } else if (hasOrgan('kub_bladder')) {
+        handled = pushPreset('kub_bladder', 'kub_foley', {}, "Foley's Catheter In-Situ");
+      } else if (hasOrgan('la_bladder')) {
+        handled = pushPreset('la_bladder', 'la_foley', {}, "Foley's Catheter In-Situ");
+      }
+    } else if (/\b(?:trabeculated\s+bladder|bladder\s+diverticulum|diverticulum)\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      if (hasOrgan('urinary_bladder')) {
+        handled = pushPreset('urinary_bladder', 'ub_diverticulum', num ? { size: num } : {}, 'Trabeculated Bladder / Diverticulum');
+      } else if (hasOrgan('kub_bladder')) {
+        handled = pushPreset('kub_bladder', 'kub_diverticulum', num ? { size: num } : {}, 'Trabeculated Bladder / Diverticulum');
+      } else if (hasOrgan('la_bladder')) {
+        handled = pushPreset('la_bladder', 'la_diverticulum', num ? { size: num } : {}, 'Trabeculated Bladder / Diverticulum');
       }
     } else if (/\b(?:pvr|post[\s-]*void(?:\s+residual)?|residual\s+urine)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
@@ -581,6 +672,13 @@ export function parseLocalShorthand(params: {
         handled = pushPreset(
           'urinary_bladder',
           'ub_pvr',
+          num ? { size: num } : {},
+          `Significant PVR${num ? ` (${num} ml)` : ''}`
+        );
+      } else if (hasOrgan('la_bladder')) {
+        handled = pushPreset(
+          'la_bladder',
+          'la_pvr',
           num ? { size: num } : {},
           `Significant PVR${num ? ` (${num} ml)` : ''}`
         );
@@ -596,7 +694,25 @@ export function parseLocalShorthand(params: {
     }
 
     // --- 6. PROSTATE / BPH ---
-    else if (
+    else if (/\b(?:prostatic\s+calcif(?:ic|ication|ications)?|prostate\s+calcif(?:ic|ication|ications)?|corpora\s+amylacea)\b/i.test(lower)) {
+      suggestedSex = 'Male';
+      if (hasOrgan('prostate')) {
+        handled = pushPreset('prostate', 'pros_calcification', {}, 'Prostatic Calcification');
+      } else if (hasOrgan('kub_prostate')) {
+        handled = pushPreset('kub_prostate', 'kub_pros_calc', {}, 'Prostatic Calcification');
+      } else if (hasOrgan('la_prostate')) {
+        handled = pushPreset('la_prostate', 'la_pros_calc', {}, 'Prostatic Calcification');
+      }
+    } else if (/\b(?:post[\s-]*turp|turp)\b/i.test(lower)) {
+      suggestedSex = 'Male';
+      if (hasOrgan('prostate')) {
+        handled = pushPreset('prostate', 'pros_post_turp', {}, 'Post-TURP Status');
+      } else if (hasOrgan('kub_prostate')) {
+        handled = pushPreset('kub_prostate', 'kub_pros_post_turp', {}, 'Post-TURP Status');
+      } else if (hasOrgan('la_prostate')) {
+        handled = pushPreset('la_prostate', 'la_pros_post_turp', {}, 'Post-TURP Status');
+      }
+    } else if (
       /\b(?:bph|bph[123]|beg|prostatomegaly|enlarged\s+prostate|prostate)\b/i.test(lower)
     ) {
       const grade = extractGrade(lower, 'Grade I') ?? 'Grade I';
@@ -657,6 +773,87 @@ export function parseLocalShorthand(params: {
         suggestedSex = 'Female';
         handled = pushPreset('la_uterus', 'la_bulky', num ? { size: num } : {}, 'Bulky Uterus');
       }
+    } else if (/\b(?:post[\s-]*hysterectomy|hysterectomy|absent\s+uterus|tah)\b/i.test(lower)) {
+      suggestedSex = 'Female';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_post_hyst', {}, 'Post-Hysterectomy Status');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_post_hyst', {}, 'Post-Hysterectomy Status');
+      }
+    } else if (/\b(?:prolaps(?:e|ed)?\s+uterus|uterine\s+prolapse|uv\s+prolapse|procidentia|low[\s-]*lying\s+uterus|uterine\s+descent)\b/i.test(lower)) {
+      suggestedSex = 'Female';
+      const grade = /\b(?:3|iii|procidentia|complete)\b/i.test(lower)
+        ? 'Grade III uterovaginal prolapse (procidentia)'
+        : /\b(?:2|ii)\b/i.test(lower)
+          ? 'Grade II uterovaginal prolapse'
+          : /\b(?:1|i)\b/i.test(lower)
+            ? 'Grade I uterovaginal prolapse'
+            : 'Low-lying uterus (mild pelvic descent)';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_prolapse', { grade }, 'Low-Lying / Prolapsed Uterus');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_prolapse', { grade }, 'Low-Lying / Prolapsed Uterus');
+      }
+    } else if (/\b(?:retroverted\s+uterus|rvf|retroflexed)\b/i.test(lower)) {
+      suggestedSex = 'Female';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_retroverted', {}, 'Retroverted Uterus');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_retroverted', {}, 'Retroverted Uterus');
+      }
+    } else if (/\bendometrial\s+polyp\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      suggestedSex = 'Female';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_endo_polyp', num ? { size: num } : {}, 'Endometrial Polyp');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_endo_polyp', num ? { size: num } : {}, 'Endometrial Polyp');
+      }
+    } else if (/\b(?:endometrial\s+hyperplasia|thickened\s+endometrium|thick\s+endometrium)\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      suggestedSex = 'Female';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_endo_thick', num ? { size: num } : {}, 'Thickened Endometrium');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_endo_thick', num ? { size: num } : {}, 'Thickened Endometrium');
+      }
+    } else if (/\b(?:iucd|cu[\s-]*t|copper\s+t|iud\s+in\s+situ)\b/i.test(lower)) {
+      suggestedSex = 'Female';
+      const position = /\blow[\s-]*lying|displaced\b/i.test(lower)
+        ? 'low-lying (displaced toward the lower uterine segment)'
+        : 'normally sited in the upper endometrial cavity';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_iucd', { position }, 'IUCD In-Situ');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_iucd', { position }, 'IUCD In-Situ');
+      }
+    } else if (/\b(?:bicornuate|septate|arcuate)\b/i.test(lower)) {
+      suggestedSex = 'Female';
+      const variant = /\bseptate\b/i.test(lower) ? 'septate' : /\barcuate\b/i.test(lower) ? 'arcuate' : 'bicornuate';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_anomaly', { variant }, `Congenital Uterine Anomaly (${variant})`);
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_anomaly', { variant }, `Congenital Uterine Anomaly (${variant})`);
+      }
+    } else if (/\bnabothian\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      suggestedSex = 'Female';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_nabothian', num ? { size: num } : {}, 'Nabothian Cyst(s)');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_nabothian', num ? { size: num } : {}, 'Nabothian Cyst(s)');
+      }
+    } else if (/\b(?:pyometra|hematometra)\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      suggestedSex = 'Female';
+      const collectionType = /\bhematometra\b/i.test(lower)
+        ? 'anechoic fluid collection (hematometra)'
+        : 'echogenic fluid with debris (pyometra)';
+      if (hasOrgan('uterus')) {
+        handled = pushPreset('uterus', 'ut_pyometra', { collectionType, ...(num ? { size: num } : {}) }, 'Pyometra / Hematometra');
+      } else if (hasOrgan('la_uterus')) {
+        handled = pushPreset('la_uterus', 'la_pyometra', { collectionType, ...(num ? { size: num } : {}) }, 'Pyometra / Hematometra');
+      }
     } else if (/\b(?:pcod|pcos|polycystic)\b/i.test(lower)) {
       if (hasOrgan('ovaries_adnexa')) {
         suggestedSex = 'Female';
@@ -691,19 +888,55 @@ export function parseLocalShorthand(params: {
         );
       } else if (hasOrgan('la_right_ovary') && hasOrgan('la_left_ovary')) {
         suggestedSex = 'Female';
-        const type = /\bhemorrhagic\b/i.test(lower)
-          ? 'hemorrhagic'
-          : /\b(?:endometrioma|chocolate)\b/i.test(lower)
-            ? 'endometriotic'
-            : 'simple';
         const target = side === 'Left' ? 'la_left_ovary' : 'la_right_ovary';
-        const presetId = side === 'Left' ? 'la_lo_cyst' : 'la_ro_cyst';
-        handled = pushPreset(
-          target,
-          presetId,
-          { type, ...(num ? { size: num } : {}) },
-          `${side === 'Left' ? 'Left' : 'Right'} Ovarian Cyst`
-        );
+        const prefix = side === 'Left' ? 'la_lo' : 'la_ro';
+        if (/\bhemorrhagic\b/i.test(lower)) {
+          handled = pushPreset(target, `${prefix}_hemorrhagic`, num ? { size: num } : {}, `${side === 'Left' ? 'Left' : 'Right'} Hemorrhagic Cyst`);
+        } else if (/\b(?:endometrioma|chocolate)\b/i.test(lower)) {
+          handled = pushPreset(target, `${prefix}_endometrioma`, num ? { size: num } : {}, `${side === 'Left' ? 'Left' : 'Right'} Endometrioma`);
+        } else if (/\bdermoid\b/i.test(lower)) {
+          handled = pushPreset(target, `${prefix}_dermoid`, num ? { size: num } : {}, `${side === 'Left' ? 'Left' : 'Right'} Dermoid Cyst`);
+        } else {
+          handled = pushPreset(
+            target,
+            `${prefix}_cyst`,
+            { type: 'simple', ...(num ? { size: num } : {}) },
+            `${side === 'Left' ? 'Left' : 'Right'} Ovarian Cyst`
+          );
+        }
+      }
+    } else if (/\b(?:hydrosalpinx|pyosalpinx)\b/i.test(lower)) {
+      const side = extractSide(lower, true) ?? 'Right';
+      const num = extractFirstNumber(lower);
+      const type = /\bpyosalpinx\b/i.test(lower) ? 'pyosalpinx' : 'hydrosalpinx';
+      suggestedSex = 'Female';
+      if (hasOrgan('ovaries_adnexa')) {
+        handled = pushPreset('ovaries_adnexa', 'ov_hydrosalpinx', { side, type, ...(num ? { size: num } : {}) }, `${side} ${type}`);
+      } else if (hasOrgan('la_right_ovary') && hasOrgan('la_left_ovary')) {
+        const target = side === 'Left' ? 'la_left_ovary' : 'la_right_ovary';
+        const prefix = side === 'Left' ? 'la_lo' : 'la_ro';
+        handled = pushPreset(target, `${prefix}_hydrosalpinx`, { type, ...(num ? { size: num } : {}) }, `${side === 'Left' ? 'Left' : 'Right'} ${type}`);
+      }
+    } else if (/\b(?:tubo[\s-]*ovarian|toa)\b/i.test(lower)) {
+      const side = extractSide(lower, true) ?? 'Right';
+      const num = extractFirstNumber(lower);
+      suggestedSex = 'Female';
+      if (hasOrgan('ovaries_adnexa')) {
+        handled = pushPreset('ovaries_adnexa', 'ov_toa', { side, ...(num ? { size: num } : {}) }, `${side} Tubo-Ovarian Abscess`);
+      } else if (hasOrgan('la_right_ovary') && hasOrgan('la_left_ovary')) {
+        const target = side === 'Left' ? 'la_left_ovary' : 'la_right_ovary';
+        const prefix = side === 'Left' ? 'la_lo' : 'la_ro';
+        handled = pushPreset(target, `${prefix}_toa`, num ? { size: num } : {}, `${side === 'Left' ? 'Left' : 'Right'} Tubo-Ovarian Abscess`);
+      }
+    } else if (/\bovarian\s+torsion\b/i.test(lower)) {
+      const side = extractSide(lower, false) ?? 'Right';
+      suggestedSex = 'Female';
+      if (hasOrgan('ovaries_adnexa')) {
+        handled = pushPreset('ovaries_adnexa', 'ov_torsion', { side }, `${side} Ovarian Torsion`);
+      } else if (hasOrgan('la_right_ovary') && hasOrgan('la_left_ovary')) {
+        const target = side === 'Left' ? 'la_left_ovary' : 'la_right_ovary';
+        const prefix = side === 'Left' ? 'la_lo' : 'la_ro';
+        handled = pushPreset(target, `${prefix}_torsion`, {}, `${side} Ovarian Torsion`);
       }
     } else if (hasOrgan('peritoneum') && /\bascites\b/i.test(lower)) {
       const grade = /\b(?:gross|severe|marked)\b/i.test(lower)
@@ -746,14 +979,30 @@ export function parseLocalShorthand(params: {
       } else if (hasOrgan('ep_adnexa')) {
         handled = pushPreset('ep_adnexa', 'ep_pod_fluid', { grade }, 'Free Fluid in POD');
       }
-    } else if (hasOrgan('peritoneum') && /\b(?:mesenteric\s+lymphaden|mln)\b/i.test(lower)) {
+    } else if (/\b(?:mesenteric\s+lymphaden(?:itis|opathy)?|mln)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
-      handled = pushPreset(
-        'peritoneum',
-        'perit_mesenteric_ln',
-        num ? { size: num } : {},
-        'Mesenteric Lymphadenitis'
-      );
+      if (hasOrgan('peritoneum')) {
+        handled = pushPreset(
+          'peritoneum',
+          'perit_mesenteric_ln',
+          num ? { size: num } : {},
+          'Mesenteric Lymphadenitis'
+        );
+      } else if (hasOrgan('la_pod_rif')) {
+        handled = pushPreset(
+          'la_pod_rif',
+          'la_mesenteric_ln',
+          num ? { size: num } : {},
+          'Mesenteric Lymphadenitis'
+        );
+      }
+    } else if (/\bpelvic\s+(?:abscess|collection)\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      if (hasOrgan('peritoneum')) {
+        handled = pushPreset('peritoneum', 'perit_pelvic_abscess', num ? { size: num } : {}, 'Pelvic Abscess');
+      } else if (hasOrgan('la_pod_rif')) {
+        handled = pushPreset('la_pod_rif', 'la_pelvic_abscess', num ? { size: num } : {}, 'Pelvic Abscess');
+      }
     }
 
     // --- 8. OBSTETRICS BIOMETRY & PATHOLOGIES ---

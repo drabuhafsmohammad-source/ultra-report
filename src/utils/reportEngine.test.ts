@@ -1252,3 +1252,98 @@ test('Early Pregnancy, Single, and Twin findings dynamically reflect Regular / I
   assert.ok(twinMixed.classicText.includes('showing cardiac pulsation (Twin A: 144 bpm, regular; Twin B: 132 bpm, irregular)'));
   assert.ok(twinMixed.compactBullets[0].includes('FHR Twin A 144 bpm, regular, Twin B 132 bpm, irregular'));
 });
+
+
+test('KUB and Lower Abdomen include full advanced pathology parity and residual normal findings', () => {
+  const kub = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'kub_pvr')!;
+  const rk = kub.organs.find((o) => o.id === 'right_kidney')!;
+  const lk = kub.organs.find((o) => o.id === 'left_kidney')!;
+  const kubBladder = kub.organs.find((o) => o.id === 'kub_bladder')!;
+  const kubPros = kub.organs.find((o) => o.id === 'kub_prostate')!;
+
+  for (const id of ['rk_rpd', 'rk_aml', 'rk_hun', 'rk_ectopic', 'rk_contracted', 'rk_mass']) {
+    assert.ok(rk.presets.some((p) => p.id === id), `Missing ${id} in kub_pvr right_kidney`);
+  }
+  for (const id of ['lk_rpd', 'lk_aml', 'lk_hun', 'lk_ectopic', 'lk_contracted', 'lk_mass']) {
+    assert.ok(lk.presets.some((p) => p.id === id), `Missing ${id} in kub_pvr left_kidney`);
+  }
+  for (const id of ['kub_mass', 'kub_foley', 'kub_diverticulum']) {
+    assert.ok(kubBladder.presets.some((p) => p.id === id), `Missing ${id} in kub_bladder`);
+  }
+  for (const id of ['kub_pros_calc', 'kub_pros_cyst', 'kub_pros_post_turp']) {
+    assert.ok(kubPros.presets.some((p) => p.id === id), `Missing ${id} in kub_prostate`);
+  }
+
+  const amlRendered = renderOrganEntry(kub.id, rk, {
+    status: 'abnormal',
+    measurement: '',
+    selectedPresets: [{ presetId: 'rk_aml', values: { size: '14' } }],
+    customFinding: '',
+    customImpression: '',
+  }, []);
+  assert.ok(amlRendered.classicText.includes('angiomyolipoma'));
+  assert.ok(amlRendered.classicText.includes('no calculus or hydronephrosis'));
+
+  const la = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'lower_abdomen')!;
+  const laBladder = la.organs.find((o) => o.id === 'la_bladder')!;
+  const laPros = la.organs.find((o) => o.id === 'la_prostate')!;
+  const laUterus = la.organs.find((o) => o.id === 'la_uterus')!;
+  const laRightOvary = la.organs.find((o) => o.id === 'la_right_ovary')!;
+  const laPod = la.organs.find((o) => o.id === 'la_pod_rif')!;
+
+  for (const id of ['la_stone', 'la_pvr', 'la_mass', 'la_foley', 'la_diverticulum']) {
+    assert.ok(laBladder.presets.some((p) => p.id === id), `Missing ${id} in la_bladder`);
+  }
+  assert.ok(laPros.presets.some((p) => p.id === 'la_pros_calc'));
+  for (const id of ['la_post_hyst', 'la_prolapse', 'la_retroverted', 'la_endo_polyp', 'la_endo_thick', 'la_iucd', 'la_anomaly', 'la_nabothian', 'la_pyometra']) {
+    assert.ok(laUterus.presets.some((p) => p.id === id), `Missing ${id} in la_uterus`);
+  }
+  for (const id of ['la_ro_hemorrhagic', 'la_ro_endometrioma', 'la_ro_dermoid', 'la_ro_hydrosalpinx', 'la_ro_toa', 'la_ro_torsion', 'la_ro_post_ooph']) {
+    assert.ok(laRightOvary.presets.some((p) => p.id === id), `Missing ${id} in la_right_ovary`);
+  }
+  assert.ok(laPod.presets.some((p) => p.id === 'la_mesenteric_ln'));
+  assert.ok(laPod.presets.some((p) => p.id === 'la_pelvic_abscess'));
+});
+
+test('Low-lying / prolapsed uterus and new gynecological pathologies render cleanly with mutual exclusivity', () => {
+  const wa = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'whole_abdomen')!;
+  const uterus = wa.organs.find((o) => o.id === 'uterus')!;
+  const ovaries = wa.organs.find((o) => o.id === 'ovaries_adnexa')!;
+
+  const prolapseRendered = renderOrganEntry(wa.id, uterus, {
+    status: 'abnormal',
+    measurement: '',
+    selectedPresets: [
+      {
+        presetId: 'ut_prolapse',
+        values: { grade: 'Grade II uterovaginal prolapse' },
+      },
+    ],
+    customFinding: '',
+    customImpression: '',
+  }, []);
+  assert.ok(prolapseRendered.classicText.includes('Grade II uterovaginal prolapse'));
+  assert.ok(prolapseRendered.classicText.includes('Myometrium is homogeneous'));
+  assert.ok(prolapseRendered.classicText.includes('Endometrial stripe is central and normal'));
+  assert.ok(prolapseRendered.impressionItems[0].includes('Grade II uterovaginal prolapse'));
+
+  const mergedHyst = mergePresetWithConflicts(
+    [{ presetId: 'ut_prolapse', values: { grade: 'Low-lying uterus (mild pelvic descent)' } }],
+    { presetId: 'ut_post_hyst', values: {} },
+    uterus.presets
+  );
+  assert.deepEqual(
+    mergedHyst.map((p) => p.presetId),
+    ['ut_post_hyst']
+  );
+
+  const torsionRendered = renderOrganEntry(wa.id, ovaries, {
+    status: 'abnormal',
+    measurement: '',
+    selectedPresets: [{ presetId: 'ov_torsion', values: { side: 'Left' } }],
+    customFinding: '',
+    customImpression: '',
+  }, []);
+  assert.ok(torsionRendered.classicText.includes('Left ovary is markedly enlarged and edematous'));
+  assert.ok(torsionRendered.classicText.includes('Right ovary and adnexa appear normal'));
+});

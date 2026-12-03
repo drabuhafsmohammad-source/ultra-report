@@ -416,3 +416,53 @@ test('parseLocalShorthand parses irregular fhr and regular fhr on obstetric temp
   assert.equal(epIrregBpm.pregnancyUpdate?.fhrBpm, '120');
   assert.equal(epIrregBpm.pregnancyUpdate?.fhrRhythm, 'Irregular');
 });
+
+
+test('parseLocalShorthand parses uterine prolapse, gyne pathologies, and KUB/Lower Abdomen parity at 0ms', () => {
+  const wa = findTemplate('whole_abdomen');
+  const prolapseRes = parseLocalShorthand({
+    input: 'grade 2 uterine prolapse, left hydrosalpinx 16mm',
+    template: wa,
+    visibleOrgans: getVisibleOrgans(wa, 'Female'),
+    patientSex: 'Female',
+    scanDate: '2026-05-01',
+  });
+  assert.equal(prolapseRes.confident, true);
+  assert.equal(prolapseRes.suggestedSex, 'Female');
+  assert.equal(prolapseRes.organUpdates[0]?.preset?.presetId, 'ut_prolapse');
+  assert.equal(prolapseRes.organUpdates[0]?.preset?.values.grade, 'Grade II uterovaginal prolapse');
+  assert.equal(prolapseRes.organUpdates[1]?.preset?.presetId, 'ov_hydrosalpinx');
+  assert.equal(prolapseRes.organUpdates[1]?.preset?.values.side, 'Left');
+
+  const kub = findTemplate('kub_pvr');
+  const kubParity = parseLocalShorthand({
+    input: 'right rpd grade 2, left aml 12mm, prostatic calcification',
+    template: kub,
+    visibleOrgans: getVisibleOrgans(kub, 'Male'),
+    patientSex: 'Male',
+    scanDate: '2026-05-01',
+  });
+  assert.equal(kubParity.confident, true);
+  assert.equal(kubParity.organUpdates[0]?.organId, 'right_kidney');
+  assert.equal(kubParity.organUpdates[0]?.preset?.presetId, 'rk_rpd');
+  assert.equal(kubParity.organUpdates[1]?.organId, 'left_kidney');
+  assert.equal(kubParity.organUpdates[1]?.preset?.presetId, 'lk_aml');
+  assert.equal(kubParity.organUpdates[2]?.organId, 'kub_prostate');
+  assert.equal(kubParity.organUpdates[2]?.preset?.presetId, 'kub_pros_calc');
+
+  const la = findTemplate('lower_abdomen');
+  const laParity = parseLocalShorthand({
+    input: 'low lying uterus, right dermoid 4.5cm, bladder diverticulum 20mm',
+    template: la,
+    visibleOrgans: getVisibleOrgans(la, 'Female'),
+    patientSex: 'Female',
+    scanDate: '2026-05-01',
+  });
+  assert.equal(laParity.confident, true);
+  assert.equal(laParity.organUpdates[0]?.organId, 'la_uterus');
+  assert.equal(laParity.organUpdates[0]?.preset?.presetId, 'la_prolapse');
+  assert.equal(laParity.organUpdates[1]?.organId, 'la_right_ovary');
+  assert.equal(laParity.organUpdates[1]?.preset?.presetId, 'la_ro_dermoid');
+  assert.equal(laParity.organUpdates[2]?.organId, 'la_bladder');
+  assert.equal(laParity.organUpdates[2]?.preset?.presetId, 'la_diverticulum');
+});

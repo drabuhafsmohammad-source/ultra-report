@@ -533,25 +533,52 @@ function buildAbnormalResidualNormal(
 
   if (organId === 'right_kidney' || organId === 'left_kidney') {
     const hasStone = ids.has('rk_stone') || ids.has('lk_stone');
-    const hasHdn = ids.has('rk_hdn') || ids.has('lk_hdn');
-    const hasCyst = ids.has('rk_cyst') || ids.has('lk_cyst');
-    if (hasCyst && !hasStone && !hasHdn) {
+    const hasHdn =
+      ids.has('rk_hdn') || ids.has('lk_hdn') || ids.has('rk_hun') || ids.has('lk_hun');
+    const hasFocal =
+      ids.has('rk_cyst') ||
+      ids.has('lk_cyst') ||
+      ids.has('rk_aml') ||
+      ids.has('lk_aml') ||
+      ids.has('rk_mass') ||
+      ids.has('lk_mass');
+    const hasParenchymal =
+      ids.has('rk_rpd') ||
+      ids.has('lk_rpd') ||
+      ids.has('rk_contracted') ||
+      ids.has('lk_contracted');
+    const isEctopic = ids.has('rk_ectopic') || ids.has('lk_ectopic');
+
+    if (isEctopic && !hasStone && !hasHdn && !hasParenchymal && !hasFocal) {
+      return 'Ectopic kidney shows preserved corticomedullary differentiation without calculus or hydronephrosis.';
+    }
+    if (hasFocal && !hasStone && !hasHdn && !hasParenchymal) {
       return 'Normal size and corticomedullary differentiation; no calculus or hydronephrosis.';
     }
-    if (hasStone && !hasHdn) {
+    if (hasStone && !hasHdn && !hasParenchymal) {
       return 'Normal size and corticomedullary differentiation; no hydronephrosis.';
     }
-    if (hasHdn && !hasStone) {
+    if (hasHdn && !hasStone && !hasParenchymal) {
       return 'Preserved cortical echotexture; no renal calculus seen.';
+    }
+    if (hasParenchymal && !hasStone && !hasHdn) {
+      return 'No renal calculus or hydronephrosis is seen.';
     }
     return '';
   }
 
   if (organId === 'urinary_bladder' || organId === 'kub_bladder' || organId === 'la_bladder') {
-    if (ids.has('ub_foley')) return '';
-    const hasCystitis = ids.has('ub_cystitis') || ids.has('kub_cystitis') || ids.has('la_cystitis');
-    const hasStone = ids.has('ub_stone') || ids.has('kub_vesical_stone');
-    const hasMass = ids.has('ub_mass');
+    if (ids.has('ub_foley') || ids.has('kub_foley') || ids.has('la_foley')) return '';
+    const hasCystitis =
+      ids.has('ub_cystitis') ||
+      ids.has('kub_cystitis') ||
+      ids.has('la_cystitis') ||
+      ids.has('ub_diverticulum') ||
+      ids.has('kub_diverticulum') ||
+      ids.has('la_diverticulum');
+    const hasStone =
+      ids.has('ub_stone') || ids.has('kub_vesical_stone') || ids.has('la_stone');
+    const hasMass = ids.has('ub_mass') || ids.has('kub_mass') || ids.has('la_mass');
 
     const parts: string[] = [];
     if (!hasCystitis && !hasMass) {
@@ -568,33 +595,72 @@ function buildAbnormalResidualNormal(
   }
 
   if (organId === 'prostate' || organId === 'kub_prostate' || organId === 'la_prostate') {
-    if (ids.has('pros_calcification') && !ids.has('pros_prostatomegaly')) {
-      return 'Prostate is normal in size with intact capsule; no focal mass seen.';
+    if (ids.has('pros_post_turp') || ids.has('kub_pros_post_turp') || ids.has('la_pros_post_turp')) {
+      return '';
     }
-    if (
+    const hasBph =
       ids.has('pros_prostatomegaly') ||
       ids.has('kub_pros_g1') ||
       ids.has('kub_pros_g2') ||
       ids.has('kub_pros_g3') ||
-      ids.has('la_bph')
-    ) {
+      ids.has('la_bph');
+    const hasCalcOrCyst =
+      ids.has('pros_calcification') ||
+      ids.has('kub_pros_calc') ||
+      ids.has('la_pros_calc') ||
+      ids.has('pros_cyst') ||
+      ids.has('kub_pros_cyst') ||
+      ids.has('la_pros_cyst');
+
+    if (hasCalcOrCyst && !hasBph) {
+      return 'Prostate is normal in size with intact capsule; no focal solid nodule seen.';
+    }
+    if (hasBph) {
       return 'Capsule is intact with no focal nodule.';
     }
     return '';
   }
 
   if (organId === 'uterus' || organId === 'la_uterus') {
-    if (ids.has('ut_post_hyst')) return '';
+    if (ids.has('ut_post_hyst') || ids.has('la_post_hyst')) return '';
+    const hasMyoIssue =
+      ids.has('ut_fibroid') ||
+      ids.has('la_fibroid') ||
+      ids.has('ut_bulky') ||
+      ids.has('la_bulky') ||
+      ids.has('ut_adenomyosis') ||
+      ids.has('la_adenomyosis');
+    const hasEndoIssue =
+      ids.has('ut_endo_polyp') ||
+      ids.has('la_endo_polyp') ||
+      ids.has('ut_endo_thick') ||
+      ids.has('la_endo_thick') ||
+      ids.has('ut_pyometra') ||
+      ids.has('la_pyometra') ||
+      ids.has('ut_iucd') ||
+      ids.has('la_iucd');
+    const hasPosOrCx =
+      ids.has('ut_prolapse') ||
+      ids.has('la_prolapse') ||
+      ids.has('ut_retroverted') ||
+      ids.has('la_retroverted') ||
+      ids.has('ut_anomaly') ||
+      ids.has('la_anomaly') ||
+      ids.has('ut_nabothian') ||
+      ids.has('la_nabothian');
+
+    const parts: string[] = [];
     if (ids.has('ut_fibroid') || ids.has('la_fibroid')) {
-      return 'Rest of the myometrium is homogeneous; endometrial stripe is central and normal.';
+      parts.push('Rest of the myometrium is homogeneous.');
+    } else if (!hasMyoIssue && (hasEndoIssue || hasPosOrCx)) {
+      parts.push('Myometrium is homogeneous with no focal fibroid seen.');
+    } else if (ids.has('ut_bulky') || ids.has('la_bulky') || ids.has('ut_adenomyosis') || ids.has('la_adenomyosis')) {
+      parts.push('No discrete focal fibroid seen.');
     }
-    if (ids.has('ut_bulky') || ids.has('la_bulky')) {
-      return 'Endometrial stripe is central and normal; no focal fibroid seen.';
+    if (!hasEndoIssue) {
+      parts.push('Endometrial stripe is central and normal.');
     }
-    if (ids.has('ut_adenomyosis') || ids.has('la_adenomyosis')) {
-      return 'Endometrial outline is regular; no discrete fibroid seen.';
-    }
-    return '';
+    return parts.join(' ');
   }
 
   if (organId === 'ovaries_adnexa') {
@@ -602,16 +668,38 @@ function buildAbnormalResidualNormal(
     const sides = resolvedPresets.map((p) => p.values.side || 'Right');
     const hasRight = sides.some((s) => s === 'Right' || s === 'Bilateral');
     const hasLeft = sides.some((s) => s === 'Left' || s === 'Bilateral');
-    if (hasRight && !hasLeft) return 'Left ovary appears normal in size and morphology.';
-    if (hasLeft && !hasRight) return 'Right ovary appears normal in size and morphology.';
+    if (hasRight && !hasLeft) return 'Left ovary and adnexa appear normal in size and morphology.';
+    if (hasLeft && !hasRight) return 'Right ovary and adnexa appear normal in size and morphology.';
     return '';
   }
 
-  if (organId === 'la_right_ovary' && ids.has('la_ro_cyst')) {
-    return 'Rest of the right ovarian stroma appears normal.';
+  if (organId === 'la_right_ovary') {
+    if (ids.has('la_ro_pco') || ids.has('la_ro_post_ooph')) return '';
+    if (
+      ids.has('la_ro_cyst') ||
+      ids.has('la_ro_hemorrhagic') ||
+      ids.has('la_ro_endometrioma') ||
+      ids.has('la_ro_dermoid')
+    ) {
+      return 'Rest of the right ovarian stroma appears normal.';
+    }
+    if (ids.has('la_ro_hydrosalpinx') || ids.has('la_ro_toa')) {
+      return 'Right ovary is separate or unremarkable if visualized; no free fluid.';
+    }
   }
-  if (organId === 'la_left_ovary' && ids.has('la_lo_cyst')) {
-    return 'Rest of the left ovarian stroma appears normal.';
+  if (organId === 'la_left_ovary') {
+    if (ids.has('la_lo_pco') || ids.has('la_lo_post_ooph')) return '';
+    if (
+      ids.has('la_lo_cyst') ||
+      ids.has('la_lo_hemorrhagic') ||
+      ids.has('la_lo_endometrioma') ||
+      ids.has('la_lo_dermoid')
+    ) {
+      return 'Rest of the left ovarian stroma appears normal.';
+    }
+    if (ids.has('la_lo_hydrosalpinx') || ids.has('la_lo_toa')) {
+      return 'Left ovary is separate or unremarkable if visualized; no free fluid.';
+    }
   }
 
   if (organId === 'th_right' || organId === 'th_left') {

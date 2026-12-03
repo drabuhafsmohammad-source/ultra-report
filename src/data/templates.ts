@@ -1,4 +1,13 @@
 import type { OrganDefinition, ScanTemplate } from '../types/usg';
+import {
+  buildBladderDiverticulumPreset,
+  buildBladderParityPresets,
+  buildOvaryAdnexaExtraPresets,
+  buildPelvicPeritoneumExtraPresets,
+  buildProstateExtraPresets,
+  buildUnilateralKidneyPresets,
+  buildUterusExtraPresets,
+} from './sharedPathologies';
 
 export const QUICK_ADVICE_CHIPS: string[] = [
   'Clinical correlation is advised.',
@@ -1046,12 +1055,13 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: "Foley's Catheter In-Situ",
             tier: 'advanced',
             rsnaKey: 'Status',
-            incompatibleWith: ['ub_cystitis', 'ub_stone', 'ub_pvr', 'ub_mass'],
+            incompatibleWith: ['ub_cystitis', 'ub_stone', 'ub_pvr', 'ub_mass', 'ub_diverticulum'],
             keywords: ['catheter', 'bulb', 'foley'],
             findingTemplate:
               "Urinary bladder is empty with Foley's catheter bulb seen in situ.",
             impressionTemplate: "Foley's catheter in situ.",
           },
+          buildBladderDiverticulumPreset('ub', 'ub_foley'),
         ],
       },
       {
@@ -1073,6 +1083,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Prostatomegaly (Gr-I / II / III)',
             tier: 'quick',
             rsnaKey: 'Size',
+            incompatibleWith: ['pros_post_turp'],
             keywords: ['bph', 'enlarged prostate', 'beg'],
             fields: [
               {
@@ -1100,11 +1111,16 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Prostatic Calcification',
             tier: 'quick',
             rsnaKey: 'Parenchyma',
+            incompatibleWith: ['pros_post_turp'],
             keywords: ['calculi', 'corpora amylacea', 'calcific'],
             findingTemplate:
               'Few tiny echogenic calcific foci are noted within the prostate parenchyma.',
             impressionTemplate: 'Prostatic calcifications.',
           },
+          ...buildProstateExtraPresets('pros', {
+            includeCalcification: false,
+            incompatibleBaseIds: ['pros_prostatomegaly', 'pros_calcification'],
+          }),
         ],
       },
       {
@@ -1192,17 +1208,10 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               "Uterus is globally bulky with asymmetric myometrial thickening and heterogeneous 'Venetian blind' echotexture.",
             impressionTemplate: 'Features suggestive of adenomyosis.',
           },
-          {
-            id: 'ut_post_hyst',
-            label: 'Post-Hysterectomy Status',
-            tier: 'advanced',
-            rsnaKey: 'Status',
-            incompatibleWith: ['ut_bulky', 'ut_fibroid', 'ut_adenomyosis'],
-            keywords: ['absent uterus', 'tah', 'vault', 'surgery'],
-            findingTemplate:
-              'Uterus is not visualized (post-hysterectomy status). Vault appears normal.',
-            impressionTemplate: 'Post-hysterectomy status.',
-          },
+          ...buildUterusExtraPresets('ut', {
+            includePostHyst: true,
+            existingActiveIds: ['ut_bulky', 'ut_fibroid', 'ut_adenomyosis'],
+          }),
         ],
       },
       {
@@ -1341,6 +1350,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               'A complex cystic lesion measuring {size} cm with echogenic Rokitansky nodule and acoustic shadowing is seen in the {side} ovary.',
             impressionTemplate: 'Likely {side} ovarian dermoid cyst.',
           },
+          ...buildOvaryAdnexaExtraPresets('paired'),
         ],
       },
       {
@@ -1458,6 +1468,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               '{grade} free fluid is noted in the Pouch of Douglas (POD).',
             impressionTemplate: 'Free fluid in POD.',
           },
+          ...buildPelvicPeritoneumExtraPresets('peritoneum'),
         ],
       },
     ],
@@ -1510,6 +1521,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate: 'A simple cortical cyst measuring {{size}} mm is seen in the right kidney.',
             impressionTemplate: 'Right simple renal cyst ({{size}} mm)',
           },
+          ...buildUnilateralKidneyPresets('Right'),
         ],
       },
       {
@@ -1549,9 +1561,10 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Simple Cyst',
             rsnaKey: 'Focal Lesion',
             fields: [{ key: 'size', label: 'Size', placeholder: '20', unit: 'mm', type: 'text', defaultValue: '' }],
-            findingTemplate: 'A simple cortical cyst measuring {{size}} mm is seen in the left kidney.',
+            findingTemplate: 'A simple cortical cyst measuring {{size}} mm is seen the left kidney.',
             impressionTemplate: 'Left simple renal cyst ({{size}} mm)',
           },
+          ...buildUnilateralKidneyPresets('Left'),
         ],
       },
       {
@@ -1590,6 +1603,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             id: 'kub_cystitis',
             label: 'Cystitis',
             rsnaKey: 'Wall',
+            incompatibleWith: ['kub_foley'],
             findingTemplate: 'Diffusely thickened bladder wall with fine internal debris consistent with cystitis.',
             impressionTemplate: 'Cystitis',
           },
@@ -1597,10 +1611,16 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             id: 'kub_vesical_stone',
             label: 'Vesical Calculus',
             rsnaKey: 'Calculus',
+            incompatibleWith: ['kub_foley'],
             fields: [{ key: 'size', label: 'Size', placeholder: '12', unit: 'mm', type: 'text', defaultValue: '' }],
             findingTemplate: 'A mobile echogenic vesical calculus measuring {{size}} mm is seen within the lumen.',
             impressionTemplate: 'Vesical calculus ({{size}} mm)',
           },
+          ...buildBladderParityPresets(
+            'kub',
+            { cystitisId: 'kub_cystitis', stoneId: 'kub_vesical_stone' },
+            { includeStone: false, includePvr: false }
+          ),
         ],
       },
       {
@@ -1620,6 +1640,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Prostatomegaly Gr I',
             rsnaKey: 'Volume',
             exclusiveGroup: 'kub_pros_grade',
+            incompatibleWith: ['kub_pros_post_turp'],
             fields: [{ key: 'weight', label: 'Weight', placeholder: '35', unit: 'g', type: 'text', defaultValue: '' }],
             findingTemplate: 'Enlarged (approx. {{weight}} g) with homogeneous echotexture (Grade I prostatomegaly).',
             impressionTemplate: 'Grade I prostatomegaly ({{weight}} g)',
@@ -1629,6 +1650,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Prostatomegaly Gr II',
             rsnaKey: 'Volume',
             exclusiveGroup: 'kub_pros_grade',
+            incompatibleWith: ['kub_pros_post_turp'],
             fields: [{ key: 'weight', label: 'Weight', placeholder: '52', unit: 'g', type: 'text', defaultValue: '' }],
             findingTemplate: 'Moderately enlarged (approx. {{weight}} g) indenting bladder base (Grade II prostatomegaly).',
             impressionTemplate: 'Grade II prostatomegaly ({{weight}} g)',
@@ -1638,10 +1660,15 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Prostatomegaly Gr III',
             rsnaKey: 'Volume',
             exclusiveGroup: 'kub_pros_grade',
+            incompatibleWith: ['kub_pros_post_turp'],
             fields: [{ key: 'weight', label: 'Weight', placeholder: '72', unit: 'g', type: 'text', defaultValue: '' }],
             findingTemplate: 'Markedly enlarged (approx. {{weight}} g) with intravesical protrusion (Grade III prostatomegaly).',
             impressionTemplate: 'Grade III prostatomegaly ({{weight}} g)',
           },
+          ...buildProstateExtraPresets('kub_pros', {
+            includeCalcification: true,
+            incompatibleBaseIds: ['kub_pros_g1', 'kub_pros_g2', 'kub_pros_g3'],
+          }),
         ],
       },
     ],
@@ -1667,9 +1694,15 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
           {
             id: 'la_cystitis',
             label: 'Cystitis',
+            incompatibleWith: ['la_foley'],
             findingTemplate: 'Thickened bladder wall with internal floating echoes suggestive of cystitis.',
             impressionTemplate: 'Cystitis',
           },
+          ...buildBladderParityPresets(
+            'la',
+            { cystitisId: 'la_cystitis' },
+            { includeStone: true, includePvr: true }
+          ),
         ],
       },
       {
@@ -1687,6 +1720,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
           {
             id: 'la_bph',
             label: 'Prostatomegaly',
+            incompatibleWith: ['la_pros_post_turp'],
             fields: [
               { key: 'grade', label: 'Grade', type: 'select', options: ['Grade I', 'Grade II', 'Grade III'], defaultValue: 'Grade I' },
               { key: 'weight', label: 'Weight', placeholder: '38', unit: 'g', type: 'text', defaultValue: '' },
@@ -1694,6 +1728,10 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate: 'Prostate is enlarged ({{grade}}, approx. {{weight}} g) with uniform echotexture.',
             impressionTemplate: '{{grade}} prostatomegaly ({{weight}} g)',
           },
+          ...buildProstateExtraPresets('la_pros', {
+            includeCalcification: true,
+            incompatibleBaseIds: ['la_bph'],
+          }),
         ],
       },
       {
@@ -1711,6 +1749,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
           {
             id: 'la_fibroid',
             label: 'Uterine Fibroid',
+            incompatibleWith: ['la_post_hyst'],
             fields: [{ key: 'size', label: 'Size', placeholder: '3.4', unit: 'cm', type: 'text', defaultValue: '' }],
             findingTemplate: 'Well-defined hypoechoic intramural uterine fibroid measuring {{size}} cm is noted.',
             impressionTemplate: 'Uterine fibroid ({{size}} cm)',
@@ -1719,6 +1758,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             id: 'la_adenomyosis',
             label: 'Adenomyosis',
             exclusiveGroup: 'la_ut_bulk',
+            incompatibleWith: ['la_post_hyst'],
             findingTemplate: 'Uterus is globular and mildly bulky with heterogeneous asymmetric myometrium and indistinct junctional zone suggestive of adenomyosis.',
             impressionTemplate: 'Features suggestive of adenomyosis',
           },
@@ -1726,10 +1766,15 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             id: 'la_bulky',
             label: 'Bulky Uterus',
             exclusiveGroup: 'la_ut_bulk',
+            incompatibleWith: ['la_post_hyst'],
             fields: [{ key: 'size', label: 'Size', placeholder: '9.5 x 5.2', unit: 'cm', type: 'text', defaultValue: '' }],
             findingTemplate: 'Uterus is bulky measuring {{size}} cm with uniform myometrial echoes.',
             impressionTemplate: 'Bulky uterus',
           },
+          ...buildUterusExtraPresets('la', {
+            includePostHyst: true,
+            existingActiveIds: ['la_fibroid', 'la_adenomyosis', 'la_bulky'],
+          }),
         ],
       },
       {
@@ -1757,6 +1802,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate: 'Mildly bulky right ovary with peripheral string-of-pearls follicles and echogenic central stroma.',
             impressionTemplate: 'Right polycystic ovarian morphology',
           },
+          ...buildOvaryAdnexaExtraPresets('right'),
         ],
       },
       {
@@ -1784,6 +1830,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate: 'Mildly bulky left ovary with peripheral small follicles and echogenic central stroma.',
             impressionTemplate: 'Left polycystic ovarian morphology',
           },
+          ...buildOvaryAdnexaExtraPresets('left'),
         ],
       },
       {
@@ -1810,6 +1857,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate: 'A blind-ending non-compressible tubular structure measuring {{diam}} mm in outer diameter is noted in the RIF with surrounding echogenic fat and probe tenderness.',
             impressionTemplate: 'Features suggestive of acute appendicitis',
           },
+          ...buildPelvicPeritoneumExtraPresets('la_pod_rif'),
         ],
       },
     ],
