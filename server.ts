@@ -265,7 +265,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SonoDesk BD server running on http://localhost:${PORT}`);
+    console.log(`Ultra Report server running on http://localhost:${PORT}`);
   });
 }
 

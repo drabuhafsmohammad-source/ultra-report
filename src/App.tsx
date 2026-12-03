@@ -721,7 +721,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sonodesk-bd-backup-${todayIso()}.json`;
+    a.download = `ultra-report-backup-${todayIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Backup JSON downloaded.');

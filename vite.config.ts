@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'SonoDesk BD — Ultrasound Report Generator',
-          short_name: 'SonoDesk',
+          name: 'Ultra Report — Ultrasound Report Generator',
+          short_name: 'Ultra Report',
           description: 'Offline-first clinical Ultrasound (USG) report generator PWA for doctors and diagnostic centers in Bangladesh.',
           theme_color: '#0F766E',
           background_color: '#F8FAFC',

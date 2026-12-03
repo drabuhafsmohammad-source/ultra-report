@@ -795,7 +795,7 @@ export function exportAllDataToJson(params: {
 export function parseBackupJson(rawText: string): BackupPayload {
   const parsed = JSON.parse(rawText) as Partial<BackupPayload>;
   if (!parsed || typeof parsed !== 'object' || !parsed.settings || !Array.isArray(parsed.reports)) {
-    throw new Error('Invalid SonoDesk backup file format.');
+    throw new Error('Invalid Ultra Report backup file format.');
   }
   return {
     version: parsed.version ?? 1,

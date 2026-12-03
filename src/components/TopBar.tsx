@@ -172,7 +172,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </svg>
               </div>
               <span className="hidden md:inline font-display text-[15px] font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-                SonoDesk <span className="text-cyan-300">BD</span>
+                Ultra <span className="text-cyan-300">Report</span>
               </span>
             </div>
 
@@ -553,7 +553,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl ring-1 ring-slate-900/10">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-bold text-slate-900">Install SonoDesk BD</h3>
+              <h3 className="font-display text-base font-bold text-slate-900">Install Ultra Report</h3>
               <button
                 type="button"
                 aria-label="Close install guide"
@@ -566,7 +566,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
               1. Tap the <strong>Share</strong> button in your Safari toolbar.
               <br />
-              2. Scroll down and tap <strong>Add to Home Screen</strong> to use SonoDesk offline like a native app.
+              2. Scroll down and tap <strong>Add to Home Screen</strong> to use Ultra Report offline like a native app.
             </p>
             <button
               type="button"

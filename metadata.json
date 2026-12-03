@@ -1,5 +1,5 @@
 {
-  "name": "SonoDesk BD — Ultrasound Report Generator",
+  "name": "Ultra Report — Ultrasound Report Generator",
   "description": "Offline-first clinical Ultrasound (USG) report generator PWA for doctors and diagnostic centers in Bangladesh with live A4 print preview, multi-format switching, biometry calculators, and optional AI assist.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
