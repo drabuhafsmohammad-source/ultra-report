@@ -447,7 +447,7 @@ export function calculatePregnancyBiometry(
 
   const efwFormatted =
     efwGrams !== null && efwKg !== null
-      ? `${efwGrams} gm (${efwKg.toFixed(2)} kg)`
+      ? `${efwGrams} gm (${efwKg.toFixed(2)} kg) (±10%)`
       : null;
 
   const finalGaFormatted =

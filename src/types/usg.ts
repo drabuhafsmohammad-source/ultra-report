@@ -145,6 +145,7 @@ export interface TwinFetusBiometry {
   flMm: string;
   fhrBpm: string;
   fhrRhythm?: 'Regular' | 'Irregular';
+  cardiacActivity?: 'Present' | 'Absent';
   presentation: string;
   fetalMovements: string;
   liquorVolume: string;

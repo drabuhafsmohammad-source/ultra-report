@@ -252,3 +252,13 @@ test('Manual EDD mode auto-derives GA from manualEdd when manualGa is empty', ()
   assert.equal(derived.finalGaFormatted, '30 wks 0 days');
 });
 
+
+
+test('EFW formatted string includes (±10%) margin in brackets', () => {
+  const res = calculatePregnancyBiometry(
+    basePregnancy({ bpdMm: '76', hcMm: '275', acMm: '258', flMm: '58' }),
+    '2026-05-01',
+    false
+  );
+  assert.ok(res.efwFormatted?.endsWith('(±10%)'));
+});

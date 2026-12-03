@@ -70,6 +70,7 @@ const NON_VIABLE_OB_IDS = new Set([
   'ep_blighted',
   'ep_rpoc',
   'ep_complete_abortion',
+  'ep_inevitable_abortion',
   'ep_ectopic',
   'ep_molar',
   'ep_pul',
@@ -297,7 +298,8 @@ export default function App() {
               scanDate: draft.patient.date,
             }
           )
-        ),
+        )
+        .filter((entry) => entry.isAbnormal || Boolean(entry.classicText.trim())),
     [
       activeTemplate.id,
       visibleOrgans,
@@ -520,7 +522,7 @@ export default function App() {
         [organId]: nextOrgan,
       };
       let nextPregnancy = prev.pregnancy;
-      if (organId === 'pp_fetus' || organId === 'ep_gsac') {
+      if (organId === 'pp_fetus' || organId === 'ep_gsac' || organId === 'ep_abortion') {
         const hadNonViable =
           prevOrgan.status === 'abnormal' &&
           prevOrgan.selectedPresets.some((p) => NON_VIABLE_OB_IDS.has(p.presetId));
@@ -1030,6 +1032,51 @@ export default function App() {
               }))
             }
             pregnancy={draft.pregnancy}
+            liquorStatus={{
+              isOligo:
+                draft.organs.pp_liquor?.status === 'abnormal' &&
+                draft.organs.pp_liquor.selectedPresets.some((p) => p.presetId === 'pp_oligo'),
+              isPoly:
+                draft.organs.pp_liquor?.status === 'abnormal' &&
+                draft.organs.pp_liquor.selectedPresets.some((p) => p.presetId === 'pp_poly'),
+            }}
+            onApplyAfiSuggestion={(type, grade) => {
+              handleUpdateOrgan('pp_liquor', (prev) => ({
+                ...prev,
+                excluded: false,
+                status: 'abnormal',
+                selectedPresets: [
+                  {
+                    presetId: type === 'oligo' ? 'pp_oligo' : 'pp_poly',
+                    values: { grade },
+                  },
+                ],
+              }));
+              setDraft((prev) => ({
+                ...prev,
+                pregnancy: {
+                  ...prev.pregnancy,
+                  liquorVolume:
+                    type === 'oligo'
+                      ? 'Reduced (Oligohydramnios)'
+                      : 'Increased (Polyhydramnios)',
+                },
+              }));
+            }}
+            onResetLiquorNormal={() => {
+              handleUpdateOrgan('pp_liquor', (prev) => ({
+                ...prev,
+                status: 'normal',
+                selectedPresets: [],
+              }));
+              setDraft((prev) => ({
+                ...prev,
+                pregnancy: {
+                  ...prev.pregnancy,
+                  liquorVolume: 'Adequate',
+                },
+              }));
+            }}
             onChangePregnancy={(patch) =>
               setDraft((prev) => {
                 const nextPregnancy = {
@@ -1053,7 +1100,7 @@ export default function App() {
                 ) {
                   let changed = false;
                   const updatedOrgans = { ...nextOrgans };
-                  for (const obOrganId of ['pp_fetus', 'ep_gsac'] as const) {
+                  for (const obOrganId of ['pp_fetus', 'ep_gsac', 'ep_abortion'] as const) {
                     const obState = updatedOrgans[obOrganId];
                     if (!obState || obState.status !== 'abnormal') continue;
                     const filtered = obState.selectedPresets.filter(

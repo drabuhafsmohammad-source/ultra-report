@@ -208,9 +208,9 @@ export const QUICK_MACROS_BY_TEMPLATE: Record<string, QuickMacro[]> = {
       description: 'Early embryonic demise with absent cardiac activity',
       requiredSex: 'Female',
       organs: {
-        ep_gsac: [{ presetId: 'ep_missed', values: { size: '12', ga: '7 wks 3 days' } }],
+        ep_abortion: [{ presetId: 'ep_missed', values: {} }],
       },
-      pregnancy: { cardiacActivity: 'Absent', fhrBpm: '' },
+      pregnancy: { crlMm: '12', cardiacActivity: 'Absent', fhrBpm: '' },
       adviceList: ['Obstetrician review is advised.'],
     },
     {
@@ -219,7 +219,7 @@ export const QUICK_MACROS_BY_TEMPLATE: Record<string, QuickMacro[]> = {
       description: 'Empty gestational sac without fetal pole',
       requiredSex: 'Female',
       organs: {
-        ep_gsac: [{ presetId: 'ep_blighted', values: { size: '26' } }],
+        ep_abortion: [{ presetId: 'ep_blighted', values: { size: '26' } }],
       },
       pregnancy: { cardiacActivity: 'Absent', fhrBpm: '' },
       adviceList: ['Obstetrician review is advised.'],

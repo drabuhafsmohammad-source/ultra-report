@@ -32,6 +32,9 @@ interface SpecializedScanPanelsProps {
   onChangeKubPvr: (updates: Partial<KubPvrData>) => void;
   pregnancy: PregnancyBiometryData;
   onChangePregnancy: (updates: Partial<PregnancyBiometryData>) => void;
+  liquorStatus?: { isOligo: boolean; isPoly: boolean };
+  onApplyAfiSuggestion?: (type: 'oligo' | 'poly', grade: 'Mild' | 'Moderate' | 'Severe') => void;
+  onResetLiquorNormal?: () => void;
   postpartum: PostpartumData;
   onChangePostpartum: (updates: Partial<PostpartumData>) => void;
   breast: BreastScanData;
@@ -89,6 +92,9 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
   onChangeKubPvr,
   pregnancy,
   onChangePregnancy,
+  liquorStatus,
+  onApplyAfiSuggestion,
+  onResetLiquorNormal,
   postpartum,
   onChangePostpartum,
   breast,
@@ -640,7 +646,14 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                 type="number"
                 disabled={isCardiacAbsent}
                 value={isCardiacAbsent ? '' : pregnancy.fhrBpm}
-                onChange={(e) => onChangePregnancy({ fhrBpm: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val.trim() === '0') {
+                    onChangePregnancy({ cardiacActivity: 'Absent', fhrBpm: '' });
+                    return;
+                  }
+                  onChangePregnancy({ fhrBpm: val });
+                }}
                 placeholder={isCardiacAbsent ? 'Absent' : '152'}
                 className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 disabled:bg-slate-100 disabled:text-slate-400 focus:border-teal-600 focus:outline-none"
               />
@@ -844,7 +857,18 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                   type="number"
                   disabled={isCardiacAbsent}
                   value={isCardiacAbsent ? '' : pregnancy.fhrBpm}
-                  onChange={(e) => onChangePregnancy({ fhrBpm: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.trim() === '0') {
+                      onChangePregnancy({
+                        cardiacActivity: 'Absent',
+                        fhrBpm: '',
+                        fetalMovements: 'Absent',
+                      });
+                      return;
+                    }
+                    onChangePregnancy({ fhrBpm: val });
+                  }}
                   placeholder={isCardiacAbsent ? 'Absent' : '146'}
                   className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 disabled:bg-slate-100 disabled:text-slate-400 focus:border-teal-600 focus:outline-none"
                 />
@@ -1039,6 +1063,84 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                 />
               </div>
             </div>
+
+            {(() => {
+              const rawAfi = parseFloat(pregnancy.afiCm);
+              if (Number.isNaN(rawAfi) || rawAfi <= 0) return null;
+              const afiCmVal = liqUnit === 'mm' ? rawAfi / 10 : rawAfi;
+
+              if (afiCmVal >= 5 && afiCmVal < 8) {
+                return (
+                  <div
+                    data-testid="afi-suggestion-banner"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900"
+                  >
+                    <span>
+                      AFI <strong>{afiCmVal.toFixed(1)} cm</strong> is borderline low (5.0–7.9 cm) — correlate clinically.
+                    </span>
+                  </div>
+                );
+              }
+
+              const suggested =
+                afiCmVal < 5
+                  ? {
+                      type: 'oligo' as const,
+                      grade: (afiCmVal < 2 ? 'Severe' : 'Moderate') as 'Severe' | 'Moderate',
+                      title: 'Oligohydramnios (< 5 cm)',
+                    }
+                  : afiCmVal > 24
+                    ? {
+                        type: 'poly' as const,
+                        grade: (afiCmVal >= 35 ? 'Severe' : afiCmVal >= 30 ? 'Moderate' : 'Mild') as
+                          | 'Mild'
+                          | 'Moderate'
+                          | 'Severe',
+                        title: 'Polyhydramnios (> 24 cm)',
+                      }
+                    : null;
+
+              if (!suggested) return null;
+
+              const isAlreadyApplied =
+                (suggested.type === 'oligo' && Boolean(liquorStatus?.isOligo)) ||
+                (suggested.type === 'poly' && Boolean(liquorStatus?.isPoly));
+
+              return (
+                <div
+                  data-testid="afi-suggestion-banner"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-teal-200 bg-teal-50/80 px-2.5 py-1.5 text-[11px] text-teal-950"
+                >
+                  <span>
+                    AFI <strong>{afiCmVal.toFixed(1)} cm</strong> suggests{' '}
+                    <strong>{suggested.title}</strong> ({suggested.grade})
+                    {isAlreadyApplied ? ' — applied (editable below)' : ''}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {!isAlreadyApplied && onApplyAfiSuggestion && (
+                      <button
+                        type="button"
+                        data-testid="apply-afi-suggestion-btn"
+                        onClick={() => onApplyAfiSuggestion(suggested.type, suggested.grade)}
+                        className="rounded bg-teal-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                      >
+                        Apply {suggested.type === 'oligo' ? 'Oligohydramnios' : 'Polyhydramnios'}
+                      </button>
+                    )}
+                    {isAlreadyApplied && onResetLiquorNormal && (
+                      <button
+                        type="button"
+                        data-testid="reset-afi-suggestion-btn"
+                        onClick={onResetLiquorNormal}
+                        className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      >
+                        Keep Liquor Normal
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </>
         )}
 
@@ -1225,17 +1327,53 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="twinA-fhr" className="block text-[11px] text-slate-600 mb-0.5">FHR (bpm)</label>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label htmlFor="twinA-fhr" className="text-[11px] text-slate-600">FHR (bpm)</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextAbsent = !(isCardiacAbsent || pregnancy.fhrBpm.trim() === '0');
+                          onChangePregnancy({
+                            fhrBpm: nextAbsent ? '0' : '',
+                            ...(nextAbsent &&
+                            (pregnancy.twinB.cardiacActivity === 'Absent' ||
+                              pregnancy.twinB.fhrBpm.trim() === '0')
+                              ? { cardiacActivity: 'Absent' }
+                              : { cardiacActivity: 'Present' }),
+                          });
+                        }}
+                        className={`rounded px-1 text-[9.5px] font-semibold cursor-pointer ${
+                          isCardiacAbsent || pregnancy.fhrBpm.trim() === '0'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {isCardiacAbsent || pregnancy.fhrBpm.trim() === '0' ? 'Absent' : 'Present'}
+                      </button>
+                    </div>
                     <input
                       id="twinA-fhr"
                       type="number"
-                      disabled={isCardiacAbsent}
-                      value={isCardiacAbsent ? '' : pregnancy.fhrBpm}
-                      onChange={(e) => onChangePregnancy({ fhrBpm: e.target.value })}
-                      placeholder={isCardiacAbsent ? 'Absent' : '146'}
+                      disabled={isCardiacAbsent || pregnancy.fhrBpm.trim() === '0'}
+                      value={isCardiacAbsent || pregnancy.fhrBpm.trim() === '0' ? '' : pregnancy.fhrBpm}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.trim() === '0') {
+                          const twinBAlsoAbsent =
+                            pregnancy.twinB.cardiacActivity === 'Absent' ||
+                            pregnancy.twinB.fhrBpm.trim() === '0';
+                          onChangePregnancy({
+                            fhrBpm: '0',
+                            ...(twinBAlsoAbsent ? { cardiacActivity: 'Absent' } : {}),
+                          });
+                          return;
+                        }
+                        onChangePregnancy({ fhrBpm: val });
+                      }}
+                      placeholder={isCardiacAbsent || pregnancy.fhrBpm.trim() === '0' ? 'Absent' : '146'}
                       className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular disabled:bg-slate-100 disabled:text-slate-400"
                     />
-                    {!isCardiacAbsent && (
+                    {!(isCardiacAbsent || pregnancy.fhrBpm.trim() === '0') && (
                       <div
                         className="mt-1 grid grid-cols-2 rounded bg-slate-100 p-0.5 text-[9.5px] font-semibold"
                         role="group"
@@ -1378,17 +1516,82 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="twinB-fhr" className="block text-[11px] text-slate-600 mb-0.5">FHR (bpm)</label>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label htmlFor="twinB-fhr" className="text-[11px] text-slate-600">FHR (bpm)</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const curAbsent =
+                            isCardiacAbsent ||
+                            pregnancy.twinB.cardiacActivity === 'Absent' ||
+                            pregnancy.twinB.fhrBpm.trim() === '0';
+                          if (curAbsent) {
+                            onChangePregnancy({
+                              cardiacActivity: 'Present',
+                              twinB: { ...pregnancy.twinB, cardiacActivity: 'Present', fhrBpm: '' },
+                            });
+                          } else {
+                            updateTwinB({ cardiacActivity: 'Absent', fhrBpm: '' });
+                          }
+                        }}
+                        className={`rounded px-1 text-[9.5px] font-semibold cursor-pointer ${
+                          isCardiacAbsent ||
+                          pregnancy.twinB.cardiacActivity === 'Absent' ||
+                          pregnancy.twinB.fhrBpm.trim() === '0'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {isCardiacAbsent ||
+                        pregnancy.twinB.cardiacActivity === 'Absent' ||
+                        pregnancy.twinB.fhrBpm.trim() === '0'
+                          ? 'Absent'
+                          : 'Present'}
+                      </button>
+                    </div>
                     <input
                       id="twinB-fhr"
                       type="number"
-                      disabled={isCardiacAbsent}
-                      value={isCardiacAbsent ? '' : pregnancy.twinB.fhrBpm}
-                      onChange={(e) => updateTwinB({ fhrBpm: e.target.value })}
-                      placeholder={isCardiacAbsent ? 'Absent' : '144'}
+                      disabled={
+                        isCardiacAbsent ||
+                        pregnancy.twinB.cardiacActivity === 'Absent' ||
+                        pregnancy.twinB.fhrBpm.trim() === '0'
+                      }
+                      value={
+                        isCardiacAbsent ||
+                        pregnancy.twinB.cardiacActivity === 'Absent' ||
+                        pregnancy.twinB.fhrBpm.trim() === '0'
+                          ? ''
+                          : pregnancy.twinB.fhrBpm
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.trim() === '0') {
+                          const twinAAlsoAbsent =
+                            pregnancy.cardiacActivity === 'Absent' ||
+                            pregnancy.fhrBpm.trim() === '0';
+                          onChangePregnancy({
+                            ...(twinAAlsoAbsent ? { cardiacActivity: 'Absent' } : {}),
+                            twinB: { ...pregnancy.twinB, cardiacActivity: 'Absent', fhrBpm: '' },
+                          });
+                          return;
+                        }
+                        updateTwinB({ cardiacActivity: 'Present', fhrBpm: val });
+                      }}
+                      placeholder={
+                        isCardiacAbsent ||
+                        pregnancy.twinB.cardiacActivity === 'Absent' ||
+                        pregnancy.twinB.fhrBpm.trim() === '0'
+                          ? 'Absent'
+                          : '144'
+                      }
                       className="h-7 w-full rounded border border-slate-300 bg-white px-1.5 text-xs font-mono-tabular disabled:bg-slate-100 disabled:text-slate-400"
                     />
-                    {!isCardiacAbsent && (
+                    {!(
+                      isCardiacAbsent ||
+                      pregnancy.twinB.cardiacActivity === 'Absent' ||
+                      pregnancy.twinB.fhrBpm.trim() === '0'
+                    ) && (
                       <div
                         className="mt-1 grid grid-cols-2 rounded bg-slate-100 p-0.5 text-[9.5px] font-semibold"
                         role="group"

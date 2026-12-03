@@ -164,25 +164,35 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
     ) {
       return true;
     }
-    const epGsac = draft.organs.ep_gsac;
-    if (
-      epGsac?.status === 'abnormal' &&
-      epGsac.selectedPresets.some((p) =>
-        [
-          'ep_missed',
-          'ep_blighted',
-          'ep_rpoc',
-          'ep_complete_abortion',
-          'ep_ectopic',
-          'ep_molar',
-          'ep_pul',
-        ].includes(p.presetId)
-      )
-    ) {
-      return true;
+    const nonViableEpIds = [
+      'ep_missed',
+      'ep_blighted',
+      'ep_rpoc',
+      'ep_complete_abortion',
+      'ep_inevitable_abortion',
+      'ep_ectopic',
+      'ep_molar',
+      'ep_pul',
+    ];
+    for (const orgId of ['ep_gsac', 'ep_abortion'] as const) {
+      const st = draft.organs[orgId];
+      if (
+        st?.status === 'abnormal' &&
+        st.selectedPresets.some((p) => nonViableEpIds.includes(p.presetId))
+      ) {
+        return true;
+      }
     }
     return false;
-  }, [draft.pregnancy.cardiacActivity, draft.organs.pp_fetus, draft.organs.ep_gsac]);
+  }, [draft.pregnancy.cardiacActivity, draft.organs.pp_fetus, draft.organs.ep_gsac, draft.organs.ep_abortion]);
+
+  const twinACardiacAbsent =
+    isCardiacAbsent || draft.pregnancy.fhrBpm?.trim() === '0';
+  const twinBCardiacAbsent =
+    isCardiacAbsent ||
+    draft.pregnancy.twinB?.cardiacActivity === 'Absent' ||
+    draft.pregnancy.twinB?.fhrBpm?.trim() === '0';
+  const isFetalDemise = isCardiacAbsent || (Boolean(twinResult) && twinACardiacAbsent && twinBCardiacAbsent);
 
   const postpartumSummary = useMemo(() => {
     if (template.kind !== 'postpartum') return null;
@@ -515,12 +525,14 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           </span>
                         </span>
                       )}
-                      <span>
-                        <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
-                        <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
-                          {twinResult.twinA.finalEddDisplay}
+                      {!isFetalDemise && (
+                        <span>
+                          <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
+                          <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
+                            {twinResult.twinA.finalEddDisplay}
+                          </span>
                         </span>
-                      </span>
+                      )}
                     </div>
                     <table className="w-full border-collapse text-left font-mono-tabular text-[9pt]">
                       <thead>
@@ -535,7 +547,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           <td className="py-0.5 pr-2 font-sans text-slate-700">Pres. / FHR</td>
                           <td className="py-0.5 px-2">
                             {draft.pregnancy.presentation} ·{' '}
-                            {isCardiacAbsent
+                            {twinACardiacAbsent
                               ? 'Absent'
                               : draft.pregnancy.fhrBpm
                                 ? `${draft.pregnancy.fhrBpm} bpm (${draft.pregnancy.fhrRhythm || 'Regular'})`
@@ -543,7 +555,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           </td>
                           <td className="py-0.5 pl-2">
                             {draft.pregnancy.twinB.presentation} ·{' '}
-                            {isCardiacAbsent
+                            {twinBCardiacAbsent
                               ? 'Absent'
                               : draft.pregnancy.twinB.fhrBpm
                                 ? `${draft.pregnancy.twinB.fhrBpm} bpm (${draft.pregnancy.twinB.fhrRhythm || 'Regular'})`
@@ -614,7 +626,13 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                   <div className="mb-2 rounded border border-slate-300 bg-slate-50/70 px-3 py-2 text-[8.8pt]">
                     <div
                       className={`grid gap-x-3 gap-y-1 items-baseline ${
-                        hasLmp ? 'grid-cols-4' : 'grid-cols-3'
+                        hasLmp
+                          ? isFetalDemise
+                            ? 'grid-cols-3'
+                            : 'grid-cols-4'
+                          : isFetalDemise
+                            ? 'grid-cols-2'
+                            : 'grid-cols-3'
                       }`}
                     >
                       {hasLmp && (
@@ -631,12 +649,14 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           {pregResult.finalGaFormatted}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
-                        <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
-                          {pregResult.finalEddDisplay}
-                        </span>
-                      </div>
+                      {!isFetalDemise && (
+                        <div>
+                          <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
+                          <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
+                            {pregResult.finalEddDisplay}
+                          </span>
+                        </div>
+                      )}
                       <div>
                         <span className="text-[10pt] font-semibold text-slate-700">FHR: </span>
                         <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">

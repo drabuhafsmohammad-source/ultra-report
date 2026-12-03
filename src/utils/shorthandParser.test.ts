@@ -466,3 +466,41 @@ test('parseLocalShorthand parses uterine prolapse, gyne pathologies, and KUB/Low
   assert.equal(laParity.organUpdates[2]?.organId, 'la_bladder');
   assert.equal(laParity.organUpdates[2]?.preset?.presetId, 'la_diverticulum');
 });
+
+
+test('parseLocalShorthand handles fhr 0 as Absent, ep_abortion target, and indeterminate early pregnancy presets', () => {
+  const pp = findTemplate('pregnancy_profile');
+  const fhrZero = parseLocalShorthand({
+    input: 'fhr 0',
+    template: pp,
+    visibleOrgans: getVisibleOrgans(pp, 'Female'),
+    patientSex: 'Female',
+    scanDate: '2026-05-01',
+  });
+  assert.equal(fhrZero.confident, true);
+  assert.equal(fhrZero.pregnancyUpdate?.cardiacActivity, 'Absent');
+  assert.equal(fhrZero.pregnancyUpdate?.fhrBpm, '');
+
+  const ep = findTemplate('early_pregnancy');
+  const missedRes = parseLocalShorthand({
+    input: 'missed abortion 14mm',
+    template: ep,
+    visibleOrgans: getVisibleOrgans(ep, 'Female'),
+    patientSex: 'Female',
+    scanDate: '2026-05-01',
+  });
+  assert.equal(missedRes.confident, true);
+  assert.equal(missedRes.organUpdates[0]?.organId, 'ep_abortion');
+  assert.equal(missedRes.organUpdates[0]?.preset?.presetId, 'ep_missed');
+
+  const noPoleRes = parseLocalShorthand({
+    input: 'fetal pole not seen',
+    template: ep,
+    visibleOrgans: getVisibleOrgans(ep, 'Female'),
+    patientSex: 'Female',
+    scanDate: '2026-05-01',
+  });
+  assert.equal(noPoleRes.confident, true);
+  assert.equal(noPoleRes.organUpdates[0]?.organId, 'ep_embryo');
+  assert.equal(noPoleRes.organUpdates[0]?.preset?.presetId, 'ep_no_fetal_pole');
+});

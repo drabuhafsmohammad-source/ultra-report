@@ -1038,35 +1038,62 @@ export function parseLocalShorthand(params: {
         else if (/^ac/i.test(lower)) pregnancyUpdate.acMm = num;
         else if (/^fl/i.test(lower)) pregnancyUpdate.flMm = num;
         else if (/^fhr/i.test(lower)) {
-          pregnancyUpdate.fhrBpm = num;
-          pregnancyUpdate.cardiacActivity = 'Present';
+          if (parseFloat(num) === 0) {
+            pregnancyUpdate.fhrBpm = '';
+            pregnancyUpdate.cardiacActivity = 'Absent';
+            pregnancyUpdate.fetalMovements = 'Absent';
+          } else {
+            pregnancyUpdate.fhrBpm = num;
+            pregnancyUpdate.cardiacActivity = 'Present';
+          }
         }
         else if (/^afi/i.test(lower)) pregnancyUpdate.afiCm = num;
         else if (/^sdp/i.test(lower)) pregnancyUpdate.sdpCm = num;
         else if (/^cervix/i.test(lower)) pregnancyUpdate.cervixLengthCm = num;
-        summaryParts.push(c.toUpperCase());
+        summaryParts.push(
+          /^fhr/i.test(lower) && parseFloat(num) === 0 ? 'FHR Absent' : c.toUpperCase()
+        );
         handled = true;
       }
-    } else if (hasOrgan('ep_gsac') && /\bmissed\s+(?:abortion|miscarriage)\b/i.test(lower)) {
+    } else if (hasOrgan('ep_embryo') && /\b(?:no\s+fetal\s+pole|fetal\s+pole\s+not\s+(?:seen|visualized))\b/i.test(lower)) {
+      handled = pushPreset('ep_embryo', 'ep_no_fetal_pole', {}, 'Fetal Pole Not Seen (Repeat Scan)');
+      suggestedAdvice.add('Follow-up scan after 2 weeks.');
+    } else if (hasOrgan('ep_embryo') && /\b(?:no\s+cardiac|cardiac(?:\s+activity)?\s+not\s+(?:seen|detected)|indeterminate\s+viability)\b/i.test(lower)) {
+      handled = pushPreset('ep_embryo', 'ep_no_cardiac_early', {}, 'Cardiac Activity Not Seen (Indeterminate)');
+      suggestedAdvice.add('Follow-up scan after 2 weeks.');
+    } else if ((hasOrgan('ep_abortion') || hasOrgan('ep_gsac')) && /\bmissed\s+(?:abortion|miscarriage)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
       const gaDays = num ? crlMmToGaDays(parseFloat(num)) : null;
       const gaStr = gaDays !== null ? formatGaDays(gaDays) : '';
       if (num) pregnancyUpdate.crlMm = num;
       pregnancyUpdate.cardiacActivity = 'Absent';
       pregnancyUpdate.fhrBpm = '';
+      const abortionOrgan = hasOrgan('ep_abortion') ? 'ep_abortion' : 'ep_gsac';
       handled = pushPreset(
-        'ep_gsac',
+        abortionOrgan,
         'ep_missed',
         { ...(num ? { size: num } : {}), ...(gaStr ? { ga: gaStr } : {}) },
         'Missed Abortion'
       );
       suggestedAdvice.add('Obstetrician review is advised.');
-    } else if (hasOrgan('ep_gsac') && /\b(?:blighted\s+ovum|anembryonic)\b/i.test(lower)) {
+    } else if ((hasOrgan('ep_abortion') || hasOrgan('ep_gsac')) && /\b(?:blighted\s+ovum|anembryonic)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
       if (num) pregnancyUpdate.gsdMm = num;
       pregnancyUpdate.cardiacActivity = 'Absent';
       pregnancyUpdate.fhrBpm = '';
-      handled = pushPreset('ep_gsac', 'ep_blighted', num ? { size: num } : {}, 'Blighted Ovum');
+      const abortionOrgan = hasOrgan('ep_abortion') ? 'ep_abortion' : 'ep_gsac';
+      handled = pushPreset(abortionOrgan, 'ep_blighted', num ? { size: num } : {}, 'Blighted Ovum');
+      suggestedAdvice.add('Obstetrician review is advised.');
+    } else if (hasOrgan('ep_abortion') && /\bcomplete\s+abortion\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      pregnancyUpdate.cardiacActivity = 'Absent';
+      pregnancyUpdate.fhrBpm = '';
+      handled = pushPreset('ep_abortion', 'ep_complete_abortion', num ? { size: num } : {}, 'Complete Abortion');
+      suggestedAdvice.add('Obstetrician review is advised.');
+    } else if (hasOrgan('ep_abortion') && /\binevitable\s+abortion\b/i.test(lower)) {
+      pregnancyUpdate.cardiacActivity = 'Absent';
+      pregnancyUpdate.fhrBpm = '';
+      handled = pushPreset('ep_abortion', 'ep_inevitable_abortion', {}, 'Inevitable Abortion');
       suggestedAdvice.add('Obstetrician review is advised.');
     } else if (hasOrgan('ep_gsac') && /\b(?:sch|subchorionic)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
@@ -1074,7 +1101,11 @@ export function parseLocalShorthand(params: {
       suggestedAdvice.add('Obstetrician review is advised.');
     } else if (/\brpoc\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
-      if (hasOrgan('ep_gsac')) {
+      if (hasOrgan('ep_abortion')) {
+        pregnancyUpdate.cardiacActivity = 'Absent';
+        pregnancyUpdate.fhrBpm = '';
+        handled = pushPreset('ep_abortion', 'ep_rpoc', num ? { size: num } : {}, 'RPOC');
+      } else if (hasOrgan('ep_gsac')) {
         pregnancyUpdate.cardiacActivity = 'Absent';
         pregnancyUpdate.fhrBpm = '';
         handled = pushPreset('ep_gsac', 'ep_rpoc', num ? { size: num } : {}, 'RPOC');

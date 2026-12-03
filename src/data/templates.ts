@@ -1885,42 +1885,10 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
         presets: [
           // Tier 1: Quick Chips
           {
-            id: 'ep_missed',
-            label: 'Missed Abortion (Embryonic Demise)',
-            tier: 'quick',
-            rsnaKey: 'Embryo / Viability',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_outcome',
-            keywords: ['missed miscarriage', 'absent cardiac', 'demise', 'non viable'],
-            fields: [
-              { key: 'size', label: 'CRL', placeholder: '12', unit: 'mm', type: 'text', defaultValue: '' },
-              { key: 'ga', label: 'Est. GA', placeholder: '7 wks 3 days', type: 'text', defaultValue: '' },
-            ],
-            findingTemplate:
-              'Single intrauterine gestational sac with fetal pole (CRL: {size} mm, ~{ga}). Fetal cardiac activity is absent.',
-            impressionTemplate: 'Missed abortion (early embryonic demise, ~{ga}).',
-          },
-          {
-            id: 'ep_blighted',
-            label: 'Blighted Ovum (Anembryonic)',
-            tier: 'quick',
-            rsnaKey: 'Gestational Sac',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_outcome',
-            keywords: ['empty sac', 'anembryonic', 'no fetal pole'],
-            fields: [
-              { key: 'size', label: 'MSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' },
-            ],
-            findingTemplate:
-              'A single empty intrauterine gestational sac (MSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
-            impressionTemplate: 'Anembryonic pregnancy (Blighted ovum).',
-          },
-          {
             id: 'ep_sch',
             label: 'Subchorionic Hemorrhage (SCH)',
             tier: 'quick',
             rsnaKey: 'Subchorionic Space',
-            incompatibleWith: ['ep_rpoc', 'ep_complete_abortion', 'ep_ectopic', 'ep_molar', 'ep_pul'],
             keywords: ['hematoma', 'sch', 'threatened abortion', 'collection'],
             fields: [
               { key: 'size', label: 'Size', placeholder: '2.4 x 1.1', unit: 'cm', type: 'text', defaultValue: '' },
@@ -1930,38 +1898,21 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             impressionTemplate: 'Subchorionic hemorrhage (threatened abortion).',
           },
           {
-            id: 'ep_rpoc',
-            label: 'Incomplete Abortion (RPOC)',
+            id: 'ep_early_twin',
+            label: 'Early Twin Pregnancy',
             tier: 'quick',
-            rsnaKey: 'Endometrial Cavity',
+            rsnaKey: 'Gestational Sacs',
             suppressLiveSummary: true,
             exclusiveGroup: 'ep_outcome',
-            incompatibleWith: ['ep_sch'],
-            keywords: ['retained products', 'rpoc', 'miscarriage', 'clots'],
+            keywords: ['twin', 'multiple', 'dcda', 'mcda', 'chorionicity'],
             fields: [
-              { key: 'size', label: 'Thickness', placeholder: '22', unit: 'mm', type: 'text', defaultValue: '' },
+              { key: 'type', label: 'Chorionicity', type: 'select', options: ['DCDA', 'MCDA', 'MCMA'], defaultValue: 'DCDA' },
             ],
             findingTemplate:
-              'Endometrial cavity is distended with heterogeneous echogenic contents and clots measuring {size} mm, suggestive of retained products of conception.',
-            impressionTemplate: 'Incomplete abortion with retained products of conception (RPOC).',
+              'Two intrauterine gestational sacs seen (Chorionicity: {type}) with live fetal poles.',
+            impressionTemplate: 'Live twin intrauterine pregnancy ({type}).',
           },
           // Tier 2: Advanced Dropdown (+ More)
-          {
-            id: 'ep_complete_abortion',
-            label: 'Complete Abortion',
-            tier: 'advanced',
-            rsnaKey: 'Endometrial Cavity',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_outcome',
-            incompatibleWith: ['ep_sch'],
-            keywords: ['empty uterus', 'miscarriage', 'thin endometrium'],
-            fields: [
-              { key: 'size', label: 'ET', placeholder: '6', unit: 'mm', type: 'text', defaultValue: '' },
-            ],
-            findingTemplate:
-              'Uterus is mildly bulky with empty, thin linear endometrial cavity ({size} mm). No retained products seen.',
-            impressionTemplate: 'Complete abortion.',
-          },
           {
             id: 'ep_ectopic',
             label: 'Ectopic Pregnancy',
@@ -2006,28 +1957,11 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               'No definite intrauterine or extrauterine gestational sac is visualized at present.',
             impressionTemplate: 'Pregnancy of unknown location (correlate with Beta-hCG and follow-up TVS).',
           },
-          {
-            id: 'ep_early_twin',
-            label: 'Early Twin Pregnancy',
-            tier: 'advanced',
-            rsnaKey: 'Gestational Sacs',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_outcome',
-            keywords: ['twin', 'multiple', 'dcda', 'mcda', 'chorionicity'],
-            fields: [
-              { key: 'type', label: 'Chorionicity', type: 'select', options: ['DCDA', 'MCDA', 'MCMA'], defaultValue: 'DCDA' },
-            ],
-            findingTemplate:
-              'Two intrauterine gestational sacs seen (Chorionicity: {type}) with live fetal poles.',
-            impressionTemplate: 'Live twin intrauterine pregnancy ({type}).',
-          },
         ],
       },
       {
         id: 'ep_embryo',
         label: 'Yolk Sac, Fetal Pole & Cardiac Activity',
-        sizePlaceholder: 'CRL mm',
-        sizeUnitHint: 'mm',
         normalClassic:
           'Yolk sac is seen and normal. A single fetal pole is visualized showing regular cardiac activity.',
         normalCompact: 'Yolk sac normal; single fetal pole with regular cardiac activity.',
@@ -2037,10 +1971,37 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
         ],
         presets: [
           {
+            id: 'ep_no_fetal_pole',
+            label: 'Fetal Pole Not Seen (Repeat Scan)',
+            tier: 'quick',
+            rsnaKey: 'Embryo / Fetal Pole',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_embryo_viability',
+            keywords: ['no fetal pole', 'not seen', 'early scan', 'indeterminate', 'repeat scan'],
+            findingTemplate:
+              'Yolk sac is seen. No definite fetal pole is visualized at present (early gestation; not conclusive for blighted ovum).',
+            impressionTemplate:
+              'Early intrauterine gestational sac; fetal pole not yet seen (repeat scan in 7–10 days advised to confirm viability).',
+          },
+          {
+            id: 'ep_no_cardiac_early',
+            label: 'Cardiac Activity Not Seen (Indeterminate)',
+            tier: 'quick',
+            rsnaKey: 'Cardiac Activity',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_embryo_viability',
+            keywords: ['no cardiac', 'cardiac activity not seen', 'indeterminate viability', 'repeat scan'],
+            findingTemplate:
+              'Yolk sac and a small fetal pole are visualized; fetal cardiac activity is not yet clearly detected (indeterminate viability).',
+            impressionTemplate:
+              'Early intrauterine pregnancy with indeterminate viability — cardiac activity not yet detected (repeat scan in 7–10 days advised).',
+          },
+          {
             id: 'ep_bradycardia',
             label: 'Fetal Bradycardia',
             tier: 'quick',
             rsnaKey: 'Cardiac Activity',
+            exclusiveGroup: 'ep_embryo_viability',
             keywords: ['slow heart rate', 'fhr'],
             fields: [{ key: 'bpm', label: 'FHR', placeholder: '92', unit: 'bpm', type: 'text', defaultValue: '' }],
             findingTemplate: 'Fetal cardiac activity is present but slow ({bpm} bpm); close interval follow-up advised.',
@@ -2055,6 +2016,84 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             fields: [{ key: 'size', label: 'Diameter', placeholder: '7.2', unit: 'mm', type: 'text', defaultValue: '' }],
             findingTemplate: 'Yolk sac appears enlarged measuring {size} mm; interval follow-up scan advised.',
             impressionTemplate: 'Enlarged yolk sac ({size} mm) — interval follow-up advised.',
+          },
+        ],
+      },
+      {
+        id: 'ep_abortion',
+        label: 'Abortion / Pregnancy Loss',
+        normalClassic: '',
+        normalCompact: '',
+        rsnaPoints: [],
+        presets: [
+          {
+            id: 'ep_missed',
+            label: 'Missed Abortion (Embryonic Demise)',
+            tier: 'quick',
+            rsnaKey: 'Embryo / Viability',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_abortion_type',
+            keywords: ['missed miscarriage', 'absent cardiac', 'demise', 'non viable'],
+            findingTemplate:
+              'Single intrauterine gestational sac with fetal pole{crlSummary}. Fetal cardiac activity is absent.',
+            impressionTemplate: 'Missed abortion (early embryonic demise{gaSuffix}).',
+          },
+          {
+            id: 'ep_blighted',
+            label: 'Blighted Ovum (Anembryonic)',
+            tier: 'quick',
+            rsnaKey: 'Gestational Sac',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_abortion_type',
+            keywords: ['empty sac', 'anembryonic', 'no fetal pole'],
+            fields: [
+              { key: 'size', label: 'MSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A single empty intrauterine gestational sac (MSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
+            impressionTemplate: 'Anembryonic pregnancy (Blighted ovum).',
+          },
+          {
+            id: 'ep_rpoc',
+            label: 'Incomplete Abortion (RPOC)',
+            tier: 'quick',
+            rsnaKey: 'Endometrial Cavity',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_abortion_type',
+            keywords: ['retained products', 'rpoc', 'miscarriage', 'clots'],
+            fields: [
+              { key: 'size', label: 'Thickness', placeholder: '22', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Endometrial cavity is distended with heterogeneous echogenic contents and clots measuring {size} mm, suggestive of retained products of conception.',
+            impressionTemplate: 'Incomplete abortion with retained products of conception (RPOC).',
+          },
+          {
+            id: 'ep_complete_abortion',
+            label: 'Complete Abortion',
+            tier: 'quick',
+            rsnaKey: 'Endometrial Cavity',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_abortion_type',
+            keywords: ['empty uterus', 'miscarriage', 'thin endometrium'],
+            fields: [
+              { key: 'size', label: 'ET', placeholder: '6', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Uterus is mildly bulky with empty, thin linear endometrial cavity ({size} mm). No retained products seen.',
+            impressionTemplate: 'Complete abortion.',
+          },
+          {
+            id: 'ep_inevitable_abortion',
+            label: 'Inevitable Abortion',
+            tier: 'advanced',
+            rsnaKey: 'Gestational Sac & Cervix',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_abortion_type',
+            keywords: ['open os', 'low sac', 'cervical canal', 'miscarriage'],
+            findingTemplate:
+              'Deformed gestational sac is seen displaced into the lower uterine segment / cervical canal with open internal cervical os.',
+            impressionTemplate: 'Inevitable abortion (clinical correlation advised).',
           },
         ],
       },

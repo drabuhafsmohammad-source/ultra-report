@@ -362,8 +362,9 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
     }, 2800);
   };
 
-  const includedOrgans = organs.filter((o) => !organStates[o.id]?.excluded);
-  const omittedCount = organs.length - includedOrgans.length;
+  const editorOrgans = organs.filter((o) => o.id !== 'pp_presentation');
+  const includedOrgans = editorOrgans.filter((o) => !organStates[o.id]?.excluded);
+  const omittedCount = editorOrgans.length - includedOrgans.length;
   const abnormalCount = includedOrgans.filter(
     (o) => organStates[o.id]?.status === 'abnormal'
   ).length;
@@ -567,8 +568,9 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
       </div>
 
       <div className="divide-y divide-slate-100">
-        {organs.map((organ) => {
+        {editorOrgans.map((organ) => {
           const state = organStates[organ.id] ?? DEFAULT_ORGAN_STATE;
+          const isAbortionSection = organ.id === 'ep_abortion';
           const isExcluded = Boolean(state.excluded);
           const isAbnormal = !isExcluded && state.status === 'abnormal';
           const mergedPresets = getMergedPresetsForOrgan(templateId, organ, customPresets);
@@ -626,6 +628,10 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                   {isExcluded ? (
                     <span className="rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
                       Omitted from report
+                    </span>
+                  ) : isAbortionSection && !isAbnormal ? (
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+                      Optional · hidden if None
                     </span>
                   ) : (
                     isAbnormal &&
@@ -717,7 +723,7 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                             : 'text-slate-600 hover:bg-white/70 hover:text-emerald-700'
                         }`}
                       >
-                        Normal
+                        {isAbortionSection ? 'None' : 'Normal'}
                       </button>
                       <button
                         type="button"
@@ -735,7 +741,7 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                             : 'text-slate-600 hover:bg-white/70 hover:text-rose-700'
                         }`}
                       >
-                        Abnormal
+                        {isAbortionSection ? 'Abortion' : 'Abnormal'}
                       </button>
                     </div>
                   )}

@@ -400,10 +400,49 @@ const NON_LIVE_EP_PRESETS = new Set([
   'ep_blighted',
   'ep_rpoc',
   'ep_complete_abortion',
+  'ep_inevitable_abortion',
   'ep_ectopic',
   'ep_molar',
   'ep_pul',
 ]);
+
+const LEGACY_EP_ABORTION_PRESETS: Record<string, AbnormalPreset> = {
+  ep_missed: {
+    id: 'ep_missed',
+    label: 'Missed Abortion (Embryonic Demise)',
+    rsnaKey: 'Embryo / Viability',
+    suppressLiveSummary: true,
+    findingTemplate: 'Single intrauterine gestational sac with fetal pole{crlSummary}. Fetal cardiac activity is absent.',
+    impressionTemplate: 'Missed abortion (early embryonic demise{gaSuffix}).',
+  },
+  ep_blighted: {
+    id: 'ep_blighted',
+    label: 'Blighted Ovum (Anembryonic)',
+    rsnaKey: 'Gestational Sac',
+    suppressLiveSummary: true,
+    fields: [{ key: 'size', label: 'MSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' }],
+    findingTemplate: 'A single empty intrauterine gestational sac (MSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
+    impressionTemplate: 'Anembryonic pregnancy (Blighted ovum).',
+  },
+  ep_rpoc: {
+    id: 'ep_rpoc',
+    label: 'Incomplete Abortion (RPOC)',
+    rsnaKey: 'Endometrial Cavity',
+    suppressLiveSummary: true,
+    fields: [{ key: 'size', label: 'Thickness', placeholder: '22', unit: 'mm', type: 'text', defaultValue: '' }],
+    findingTemplate: 'Endometrial cavity is distended with heterogeneous echogenic contents and clots measuring {size} mm, suggestive of retained products of conception.',
+    impressionTemplate: 'Incomplete abortion with retained products of conception (RPOC).',
+  },
+  ep_complete_abortion: {
+    id: 'ep_complete_abortion',
+    label: 'Complete Abortion',
+    rsnaKey: 'Endometrial Cavity',
+    suppressLiveSummary: true,
+    fields: [{ key: 'size', label: 'ET', placeholder: '6', unit: 'mm', type: 'text', defaultValue: '' }],
+    findingTemplate: 'Uterus is mildly bulky with empty, thin linear endometrial cavity ({size} mm). No retained products seen.',
+    impressionTemplate: 'Complete abortion.',
+  },
+};
 
 function getActivePresetInstances(state: OrganState | undefined): Array<{ presetId: string; values: Record<string, string> }> {
   if (!state || state.status !== 'abnormal') return [];
@@ -835,17 +874,44 @@ export function renderOrganEntry(
 
     // Enrich & align normal obstetric & postpartum findings dynamically
     if (templateId === 'early_pregnancy') {
-      const gsacSelections = getActivePresetInstances(allStates?.ep_gsac);
+      if (organ.id === 'ep_abortion') {
+        return {
+          organId: organ.id,
+          label: effectiveLabel,
+          isAbnormal: false,
+          classicText: '',
+          compactBullets: [],
+          rsnaPoints: [],
+          impressionItems: [],
+        };
+      }
+
+      const gsacSelections = [
+        ...getActivePresetInstances(allStates?.ep_gsac),
+        ...getActivePresetInstances(allStates?.ep_abortion),
+      ];
       const gsacIds = new Set(gsacSelections.map((s) => s.presetId));
+      const hasAbortionLoss =
+        gsacIds.has('ep_missed') ||
+        gsacIds.has('ep_blighted') ||
+        gsacIds.has('ep_rpoc') ||
+        gsacIds.has('ep_complete_abortion') ||
+        gsacIds.has('ep_inevitable_abortion');
       const bioUnit: 'mm' | 'cm' = pregnancy?.biometryUnit === 'cm' ? 'cm' : 'mm';
       const bioScale = bioUnit === 'cm' ? 10 : 1;
 
-      if (organ.id === 'ep_gsac' && pregnancy) {
-        const msdRaw = parseFloat(pregnancy.gsdMm);
-        const msdGa = msdMmToGaDays(msdRaw * bioScale);
-        if (msdGa !== null) {
-          baseClassic = `Gravid uterus with normal myometrium showing a single regular intrauterine gestational sac (MSD: ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}) with well-formed decidual reaction. No subchorionic hemorrhage.`;
-          baseCompact = `Gravid uterus; single regular G-sac (MSD ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}); no SCH.`;
+      if (organ.id === 'ep_gsac') {
+        if (hasAbortionLoss) {
+          baseClassic = 'Gravid uterus shows early pregnancy loss / abortion findings as detailed under Abortion / Pregnancy Loss.';
+          baseCompact = 'See Abortion / Pregnancy Loss findings.';
+          rsnaOverride = [{ key: 'Uterus & G-Sac', value: 'See Abortion / Pregnancy Loss section' }];
+        } else if (pregnancy) {
+          const msdRaw = parseFloat(pregnancy.gsdMm);
+          const msdGa = msdMmToGaDays(msdRaw * bioScale);
+          if (msdGa !== null) {
+            baseClassic = `Gravid uterus with normal myometrium showing a single regular intrauterine gestational sac (MSD: ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}) with well-formed decidual reaction. No subchorionic hemorrhage.`;
+            baseCompact = `Gravid uterus; single regular G-sac (MSD ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}); no SCH.`;
+          }
         }
       } else if (organ.id === 'ep_embryo') {
         if (gsacIds.has('ep_missed')) {
@@ -905,16 +971,33 @@ export function renderOrganEntry(
           ];
         } else if (pregnancy.isTwin) {
           const chor = pregnancy.twinChorionicity ? ` (${pregnancy.twinChorionicity})` : '';
-          const rhythmA = (pregnancy.fhrRhythm || 'Regular').toLowerCase();
-          const rhythmB = (pregnancy.twinB?.fhrRhythm || 'Regular').toLowerCase();
-          const fhrA = pregnancy.fhrBpm ? `${pregnancy.fhrBpm} bpm, ${rhythmA}` : rhythmA;
-          const fhrB = pregnancy.twinB?.fhrBpm
-            ? `${pregnancy.twinB.fhrBpm} bpm, ${rhythmB}`
-            : rhythmB;
-          const sharedCardiac =
-            rhythmA === rhythmB ? `${rhythmA} cardiac pulsation` : 'cardiac pulsation';
-          baseClassic = `Twin live intrauterine gestation${chor} showing ${sharedCardiac} (Twin A: ${fhrA}; Twin B: ${fhrB}) and active somatic movements in both fetuses.`;
-          baseCompact = `Twin live gestation${chor}; FHR Twin A ${fhrA}, Twin B ${fhrB}; active movements.`;
+          const twinAAbsent = pregnancy.fhrBpm?.trim() === '0';
+          const twinBAbsent =
+            pregnancy.twinB?.cardiacActivity === 'Absent' ||
+            pregnancy.twinB?.fhrBpm?.trim() === '0';
+          if (twinAAbsent && twinBAbsent) {
+            baseClassic = `Twin intrauterine gestation${chor} showing absent cardiac pulsation and absent somatic movements in both fetuses.`;
+            baseCompact = `Twin gestation${chor}; absent cardiac activity in both fetuses.`;
+          } else {
+            const rhythmA = (pregnancy.fhrRhythm || 'Regular').toLowerCase();
+            const rhythmB = (pregnancy.twinB?.fhrRhythm || 'Regular').toLowerCase();
+            const fhrA = twinAAbsent
+              ? 'absent'
+              : pregnancy.fhrBpm
+                ? `${pregnancy.fhrBpm} bpm, ${rhythmA}`
+                : rhythmA;
+            const fhrB = twinBAbsent
+              ? 'absent'
+              : pregnancy.twinB?.fhrBpm
+                ? `${pregnancy.twinB.fhrBpm} bpm, ${rhythmB}`
+                : rhythmB;
+            const sharedCardiac =
+              !twinAAbsent && !twinBAbsent && rhythmA === rhythmB
+                ? `${rhythmA} cardiac pulsation`
+                : 'cardiac pulsation';
+            baseClassic = `Twin live intrauterine gestation${chor} showing ${sharedCardiac} (Twin A: ${fhrA}; Twin B: ${fhrB}) and active somatic movements in both fetuses.`;
+            baseCompact = `Twin live gestation${chor}; FHR Twin A ${fhrA}, Twin B ${fhrB}; active movements.`;
+          }
         } else {
           const rhythmText = (pregnancy.fhrRhythm || 'Regular').toLowerCase();
           baseClassic = `Single live intrauterine fetus showing ${rhythmText} cardiac pulsation${pregnancy.fhrBpm ? ` (${pregnancy.fhrBpm} bpm)` : ''} and fetal movements (${movText}).`;
@@ -928,7 +1011,10 @@ export function renderOrganEntry(
           baseCompact = `Twin A: ${presA}; Twin B: ${presB}.`;
         } else {
           const presLabel = pregnancy.presentation || 'Cephalic';
-          baseClassic = `Fetal presentation is ${presLabel.toLowerCase()}.`;
+          baseClassic =
+            presLabel === 'Variable'
+              ? 'Fetal presentation is variable at the time of examination.'
+              : `Fetal presentation is ${presLabel.toLowerCase()}.`;
           baseCompact = `${presLabel} presentation.`;
         }
       } else if (organ.id === 'pp_placenta' && pregnancy.placentaSite) {
@@ -1163,7 +1249,10 @@ export function renderOrganEntry(
   }
 
   // Abnormal state
-  const allPresets = getMergedPresetsForOrgan(templateId, organ, customPresets);
+  const allPresets =
+    organ.id === 'ep_gsac'
+      ? [...getMergedPresetsForOrgan(templateId, organ, customPresets), ...Object.values(LEGACY_EP_ABORTION_PRESETS)]
+      : getMergedPresetsForOrgan(templateId, organ, customPresets);
   const presetFindings: string[] = [];
   const impressionItems: string[] = [];
   const rsnaAbnormalPoints: Array<{ key: string; value: string }> = [];
@@ -1228,6 +1317,21 @@ export function renderOrganEntry(
         : sdpTrim
           ? ` (SDP: ${formatValueWithUnit(sdpTrim, liqUnit)})`
           : '';
+    }
+    if (preset.id === 'ep_missed') {
+      const bioUnit: 'mm' | 'cm' = pregnancy?.biometryUnit === 'cm' ? 'cm' : 'mm';
+      const bioScale = bioUnit === 'cm' ? 10 : 1;
+      const crlTrim = pregnancy?.crlMm?.trim() || resolvedValues.size?.trim() || '';
+      const crlVal = parseFloat(crlTrim);
+      const crlGa = !Number.isNaN(crlVal) && crlVal > 0 ? crlMmToGaDays(crlVal * bioScale) : null;
+      const gaResolved =
+        resolvedValues.ga?.trim() || (crlGa !== null ? formatGaDays(crlGa) : '');
+      filledValues.crlSummary = crlTrim
+        ? ` (CRL: ${formatValueWithUnit(crlTrim, bioUnit)}${gaResolved ? `, ~${gaResolved}` : ''})`
+        : gaResolved
+          ? ` (~${gaResolved})`
+          : '';
+      filledValues.gaSuffix = gaResolved ? `, ~${gaResolved}` : '';
     }
     if (preset.id === 'pp_iud' && pregnancy) {
       const curGa = filledValues.ga?.trim() || '';
@@ -1384,6 +1488,7 @@ export function generateAutoImpression(params: {
     }
 
     let summaryLine: string;
+    const isCardiacAbsent = pregnancy.cardiacActivity === 'Absent';
     if (!isEarly && pregnancy.isTwin) {
       const twinRes = calculateTwinBiometry(pregnancy, scanDate);
       const chor = pregnancy.twinChorionicity ? ` (${pregnancy.twinChorionicity})` : '';
@@ -1392,17 +1497,21 @@ export function generateAutoImpression(params: {
       const presA = pregnancy.presentation || 'Cephalic';
       const presB = pregnancy.twinB?.presentation || 'Breech';
       const eddPart =
-        twinRes.twinA.finalEddDisplay !== '—' ? ` (EDD: ${twinRes.twinA.finalEddDisplay})` : '';
-      summaryLine = `Live twin intrauterine pregnancy${chor}: Twin A${gaA} (${presA}), Twin B${gaB} (${presB})${eddPart}`;
+        !isCardiacAbsent && twinRes.twinA.finalEddDisplay !== '—'
+          ? ` (EDD: ${twinRes.twinA.finalEddDisplay})`
+          : '';
+      summaryLine = `${isCardiacAbsent ? 'Twin intrauterine demise' : 'Live twin intrauterine pregnancy'}${chor}: Twin A${gaA} (${presA}), Twin B${gaB} (${presB})${eddPart}`;
     } else {
       const bio = calculatePregnancyBiometry(pregnancy, scanDate, isEarly);
       const fetalNum = pregnancy.fetalNumber || 'Single';
-      const cardiac =
-        pregnancy.cardiacActivity === 'Absent'
-          ? 'non-viable (absent cardiac activity)'
-          : 'live';
+      const cardiac = isCardiacAbsent
+        ? 'non-viable (absent cardiac activity)'
+        : 'live';
       const gaPart = bio.finalGaFormatted !== '—' ? ` of about ${bio.finalGaFormatted}` : '';
-      const eddPart = bio.finalEddDisplay !== '—' ? ` (EDD: ${bio.finalEddDisplay})` : '';
+      const eddPart =
+        !isCardiacAbsent && bio.finalEddDisplay !== '—'
+          ? ` (EDD: ${bio.finalEddDisplay})`
+          : '';
       const presentationPart =
         !isEarly && pregnancy.presentation
           ? ` with ${pregnancy.presentation.toLowerCase()} presentation`

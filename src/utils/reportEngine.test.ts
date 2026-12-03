@@ -1347,3 +1347,79 @@ test('Low-lying / prolapsed uterus and new gynecological pathologies render clea
   assert.ok(torsionRendered.classicText.includes('Left ovary is markedly enlarged and edematous'));
   assert.ok(torsionRendered.classicText.includes('Right ovary and adnexa appear normal'));
 });
+
+
+test('Early Pregnancy separates Abortion section, omits EDD on fetal demise, and handles indeterminate viability', () => {
+  const ep = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'early_pregnancy')!;
+  const organs = getVisibleOrgans(ep, 'Female');
+  const epAbortion = organs.find((o) => o.id === 'ep_abortion')!;
+  const epEmbryo = organs.find((o) => o.id === 'ep_embryo')!;
+  assert.ok(epAbortion, 'Expected ep_abortion organ row in early_pregnancy');
+  assert.equal(epEmbryo.sizePlaceholder, undefined, 'ep_embryo should not duplicate CRL input');
+
+  // Normal state: ep_abortion stays hidden (empty text)
+  const normalAbortion = renderOrganEntry(ep.id, epAbortion, undefined, [], emptyPreg);
+  assert.equal(normalAbortion.isAbnormal, false);
+  assert.equal(normalAbortion.classicText, '');
+
+  // Missed abortion on ep_abortion reads CRL from pregnancy biometry and suppresses live summary
+  const missedRendered = renderOrganEntry(
+    ep.id,
+    epAbortion,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'ep_missed', values: {} }],
+      customFinding: '',
+      customImpression: '',
+    },
+    [],
+    { ...emptyPreg, crlMm: '14', cardiacActivity: 'Absent' }
+  );
+  assert.ok(missedRendered.classicText.includes('CRL: 14 mm'));
+  assert.ok(missedRendered.classicText.includes('Fetal cardiac activity is absent.'));
+
+  // Indeterminate viability presets (not confirmed blighted ovum)
+  const noPoleImp = generateAutoImpression({
+    template: ep,
+    visibleOrgans: organs,
+    organStates: {
+      ep_embryo: {
+        status: 'abnormal',
+        measurement: '',
+        selectedPresets: [{ presetId: 'ep_no_fetal_pole', values: {} }],
+        customFinding: '',
+        customImpression: '',
+      },
+    },
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: emptyPreg,
+    scanDate: '2026-05-01',
+  });
+  assert.ok(!noPoleImp.formattedText.includes('Single live'));
+  assert.ok(noPoleImp.formattedText.includes('fetal pole not yet seen'));
+  assert.ok(!noPoleImp.formattedText.includes('Blighted ovum'));
+
+  // Fetal demise (cardiacActivity Absent) never appends EDD in auto-impression
+  const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
+  const ppOrgans = getVisibleOrgans(pp, 'Female');
+  const demiseImp = generateAutoImpression({
+    template: pp,
+    visibleOrgans: ppOrgans,
+    organStates: {},
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: {
+      ...emptyPreg,
+      bpdMm: '76',
+      hcMm: '275',
+      acMm: '258',
+      flMm: '58',
+      cardiacActivity: 'Absent',
+    },
+    scanDate: '2026-05-01',
+  });
+  assert.ok(demiseImp.formattedText.includes('non-viable'));
+  assert.ok(!demiseImp.formattedText.includes('EDD:'));
+});
