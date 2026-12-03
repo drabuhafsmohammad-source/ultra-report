@@ -95,6 +95,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showPreparedDate: true,
   },
   defaultFormat: 'bd_classic',
+  showPhoneField: false,
+  showPerParameterEdd: false,
 };
 
 export const DEFAULT_ANOMALY_CHECKLIST_ITEMS: Array<{ key: string; label: string }> = [
@@ -122,7 +124,8 @@ export function createDefaultTwinB() {
     hcMm: '',
     acMm: '',
     flMm: '',
-    fhrBpm: '146',
+    fhrBpm: '',
+    fhrRhythm: 'Regular' as const,
     presentation: 'Breech',
     fetalMovements: 'Present / Active',
     liquorVolume: 'Adequate',
@@ -159,8 +162,41 @@ export function createFreshDraft(
   const isFemaleDefault =
     templateId === 'early_pregnancy' ||
     templateId === 'pregnancy_profile' ||
+    templateId === 'whole_abdomen_pregnancy' ||
     templateId === 'postpartum' ||
     templateId === 'breast';
+  const defaultOrgans: ReportDraftState['organs'] =
+    templateId === 'pregnancy_profile'
+      ? {
+          pp_cervix: {
+            status: 'normal',
+            measurement: '',
+            selectedPresets: [],
+            customFinding: '',
+            customImpression: '',
+            excluded: true,
+          },
+          pp_anatomy: {
+            status: 'normal',
+            measurement: '',
+            selectedPresets: [],
+            customFinding: '',
+            customImpression: '',
+            excluded: true,
+          },
+        }
+      : templateId === 'whole_abdomen_pregnancy'
+        ? {
+            pp_cervix: {
+              status: 'normal',
+              measurement: '',
+              selectedPresets: [],
+              customFinding: '',
+              customImpression: '',
+              excluded: true,
+            },
+          }
+        : {};
   return {
     id: generateId('rpt'),
     templateId,
@@ -178,7 +214,7 @@ export function createFreshDraft(
       date: todayIso(),
       indication: '',
     },
-    organs: {},
+    organs: defaultOrgans,
     kubPvr: {
       preVoidMl: '',
       postVoidMl: '',
@@ -191,7 +227,8 @@ export function createFreshDraft(
       hcMm: '',
       acMm: '',
       flMm: '',
-      fhrBpm: '148',
+      fhrBpm: '',
+      fhrRhythm: 'Regular',
       eddMode: 'auto',
       manualEdd: '',
       manualGa: '',
@@ -199,8 +236,8 @@ export function createFreshDraft(
       presentation: 'Cephalic',
       fetalMovements: 'Present / Active',
       placentaSite: 'Anterior',
-      placentaGrade: 'Grade II',
-      placentaLowerEdge: 'Away from internal os',
+      placentaGrade: '',
+      placentaLowerEdge: '',
       liquorVolume: 'Adequate',
       afiCm: '',
       sdpCm: '',
@@ -213,11 +250,14 @@ export function createFreshDraft(
       twinB: createDefaultTwinB(),
       includeAnomalyChecklist: false,
       anomalyChecklist: createDefaultAnomalyChecklist(),
+      biometryUnit: 'mm',
+      liquorUnit: 'cm',
+      cervixUnit: 'cm',
     },
     postpartum: createDefaultPostpartum(),
     breast: createDefaultBreast(),
     softTissue: createDefaultSoftTissue(),
-    adviceList: ['Clinical correlation is advised.'],
+    adviceList: [],
     customAdvice: '',
     impressionOverride: null,
     findingsManualOverride: null,
@@ -302,6 +342,124 @@ function getSeedReports(settings: AppSettings): SavedReportRecord[] {
   ];
 }
 
+export interface StorageWriteResult {
+  ok: boolean;
+  quotaExceeded: boolean;
+  error?: string;
+}
+
+const IDB_NAME = 'sonodesk_bd_idb_v1';
+const IDB_VERSION = 1;
+const IDB_STORE_MEDIA = 'media';
+const IDB_STORE_RECORDS = 'records';
+const IDB_MEDIA_MARKER = '__idb__';
+
+function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const domErr = err as { name?: string; code?: number; message?: string };
+  return (
+    domErr.name === 'QuotaExceededError' ||
+    domErr.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    domErr.code === 22 ||
+    domErr.code === 1014 ||
+    (typeof domErr.message === 'string' && /quota/i.test(domErr.message))
+  );
+}
+
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== 'undefined';
+}
+
+function openSonoDb(): Promise<IDBDatabase | null> {
+  if (!hasIndexedDb()) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE_MEDIA)) {
+          db.createObjectStore(IDB_STORE_MEDIA);
+        }
+        if (!db.objectStoreNames.contains(IDB_STORE_RECORDS)) {
+          db.createObjectStore(IDB_STORE_RECORDS);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbGet<T>(storeName: string, key: string): Promise<T | undefined> {
+  const db = await openSonoDb();
+  if (!db) return undefined;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readonly');
+      const store = tx.objectStore(storeName);
+      const req = store.get(key);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => resolve(undefined);
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
+async function idbPut<T>(
+  storeName: string,
+  key: string,
+  value: T
+): Promise<StorageWriteResult> {
+  const db = await openSonoDb();
+  if (!db) return { ok: false, quotaExceeded: false, error: 'IndexedDB unavailable' };
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      const req = store.put(value, key);
+      req.onerror = () => {
+        resolve({
+          ok: false,
+          quotaExceeded: isQuotaExceededError(req.error),
+          error: req.error?.message,
+        });
+      };
+      tx.oncomplete = () => resolve({ ok: true, quotaExceeded: false });
+      tx.onerror = () => {
+        resolve({
+          ok: false,
+          quotaExceeded: isQuotaExceededError(tx.error),
+          error: tx.error?.message,
+        });
+      };
+    } catch (err) {
+      resolve({
+        ok: false,
+        quotaExceeded: isQuotaExceededError(err),
+        error: err instanceof Error ? err.message : undefined,
+      });
+    }
+  });
+}
+
+async function idbDelete(storeName: string, key: string): Promise<void> {
+  const db = await openSonoDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -312,86 +470,207 @@ function safeReadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function safeWriteJson<T>(key: string, value: T): boolean {
+function safeWriteJson<T>(key: string, value: T): StorageWriteResult {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
+    return { ok: true, quotaExceeded: false };
+  } catch (err) {
+    return {
+      ok: false,
+      quotaExceeded: isQuotaExceededError(err),
+      error: err instanceof Error ? err.message : 'Storage write failed',
+    };
   }
+}
+
+function stripMarker(val: string | undefined): string {
+  if (!val || val === IDB_MEDIA_MARKER) return '';
+  return val;
 }
 
 export function loadSettings(): AppSettings {
   const stored = safeReadJson<Partial<AppSettings>>(KEYS.SETTINGS, {});
+  const individualDoctor = {
+    ...DEFAULT_SETTINGS.individualDoctor,
+    ...(stored.individualDoctor ?? {}),
+  };
+  individualDoctor.signatureDataUrl = stripMarker(individualDoctor.signatureDataUrl);
+
+  const centerHeader = {
+    ...DEFAULT_SETTINGS.centerHeader,
+    ...(stored.centerHeader ?? {}),
+  };
+  centerHeader.logoDataUrl = stripMarker(centerHeader.logoDataUrl);
+
+  const chambers =
+    Array.isArray(stored.chambers) && stored.chambers.length > 0
+      ? stored.chambers.map((c) => ({ ...c, logoDataUrl: stripMarker(c.logoDataUrl) }))
+      : DEFAULT_SETTINGS.chambers;
+
+  const doctors =
+    Array.isArray(stored.doctors) && stored.doctors.length > 0
+      ? stored.doctors.map((d) => ({ ...d, signatureDataUrl: stripMarker(d.signatureDataUrl) }))
+      : DEFAULT_SETTINGS.doctors;
+
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
-    individualDoctor: {
-      ...DEFAULT_SETTINGS.individualDoctor,
-      ...(stored.individualDoctor ?? {}),
-    },
-    centerHeader: {
-      ...DEFAULT_SETTINGS.centerHeader,
-      ...(stored.centerHeader ?? {}),
-    },
+    individualDoctor,
+    centerHeader,
     print: {
       ...DEFAULT_SETTINGS.print,
       ...(stored.print ?? {}),
     },
-    chambers:
-      Array.isArray(stored.chambers) && stored.chambers.length > 0
-        ? stored.chambers
-        : DEFAULT_SETTINGS.chambers,
-    doctors:
-      Array.isArray(stored.doctors) && stored.doctors.length > 0
-        ? stored.doctors
-        : DEFAULT_SETTINGS.doctors,
+    chambers,
+    doctors,
+    showPhoneField: Boolean(stored.showPhoneField ?? DEFAULT_SETTINGS.showPhoneField),
+    showPerParameterEdd: Boolean(
+      stored.showPerParameterEdd ?? DEFAULT_SETTINGS.showPerParameterEdd
+    ),
   };
 }
 
-export function saveSettings(settings: AppSettings): void {
-  safeWriteJson(KEYS.SETTINGS, settings);
+export function saveSettings(settings: AppSettings): StorageWriteResult {
+  if (!hasIndexedDb()) {
+    return safeWriteJson(KEYS.SETTINGS, settings);
+  }
+
+  // Offload heavy base64 logos & signatures to IndexedDB so localStorage never hits 5MB quota
+  const mediaOps: Array<Promise<unknown>> = [];
+  const syncMediaKey = (key: string, dataUrl: string) => {
+    if (dataUrl && dataUrl !== IDB_MEDIA_MARKER) {
+      mediaOps.push(idbPut(IDB_STORE_MEDIA, key, dataUrl));
+    } else if (!dataUrl) {
+      mediaOps.push(idbDelete(IDB_STORE_MEDIA, key));
+    }
+  };
+
+  syncMediaKey('individualDoctor_sig', settings.individualDoctor.signatureDataUrl);
+  syncMediaKey('centerHeader_logo', settings.centerHeader.logoDataUrl);
+  for (const doc of settings.doctors) {
+    syncMediaKey(`doctor_${doc.id}_sig`, doc.signatureDataUrl);
+  }
+  for (const ch of settings.chambers) {
+    syncMediaKey(`chamber_${ch.id}_logo`, ch.logoDataUrl);
+  }
+  void Promise.all(mediaOps);
+
+  const lightweightSettings: AppSettings = {
+    ...settings,
+    individualDoctor: {
+      ...settings.individualDoctor,
+      signatureDataUrl: settings.individualDoctor.signatureDataUrl ? IDB_MEDIA_MARKER : '',
+    },
+    centerHeader: {
+      ...settings.centerHeader,
+      logoDataUrl: settings.centerHeader.logoDataUrl ? IDB_MEDIA_MARKER : '',
+    },
+    doctors: settings.doctors.map((d) => ({
+      ...d,
+      signatureDataUrl: d.signatureDataUrl ? IDB_MEDIA_MARKER : '',
+    })),
+    chambers: settings.chambers.map((c) => ({
+      ...c,
+      logoDataUrl: c.logoDataUrl ? IDB_MEDIA_MARKER : '',
+    })),
+  };
+
+  return safeWriteJson(KEYS.SETTINGS, lightweightSettings);
+}
+
+export async function hydrateSettingsMediaFromIdb(
+  baseSettings: AppSettings
+): Promise<AppSettings> {
+  if (!hasIndexedDb()) return baseSettings;
+
+  const [indSig, centerLogo, docSigs, chLogos] = await Promise.all([
+    idbGet<string>(IDB_STORE_MEDIA, 'individualDoctor_sig'),
+    idbGet<string>(IDB_STORE_MEDIA, 'centerHeader_logo'),
+    Promise.all(
+      baseSettings.doctors.map(async (d) => ({
+        id: d.id,
+        url: await idbGet<string>(IDB_STORE_MEDIA, `doctor_${d.id}_sig`),
+      }))
+    ),
+    Promise.all(
+      baseSettings.chambers.map(async (c) => ({
+        id: c.id,
+        url: await idbGet<string>(IDB_STORE_MEDIA, `chamber_${c.id}_logo`),
+      }))
+    ),
+  ]);
+
+  const docSigMap = new Map(docSigs.map((x) => [x.id, x.url]));
+  const chLogoMap = new Map(chLogos.map((x) => [x.id, x.url]));
+
+  return {
+    ...baseSettings,
+    individualDoctor: {
+      ...baseSettings.individualDoctor,
+      signatureDataUrl: baseSettings.individualDoctor.signatureDataUrl || indSig || '',
+    },
+    centerHeader: {
+      ...baseSettings.centerHeader,
+      logoDataUrl: baseSettings.centerHeader.logoDataUrl || centerLogo || '',
+    },
+    doctors: baseSettings.doctors.map((d) => ({
+      ...d,
+      signatureDataUrl: d.signatureDataUrl || docSigMap.get(d.id) || '',
+    })),
+    chambers: baseSettings.chambers.map((c) => ({
+      ...c,
+      logoDataUrl: c.logoDataUrl || chLogoMap.get(c.id) || '',
+    })),
+  };
+}
+
+function normalizeReportRecord(
+  settings: AppSettings,
+  rec: SavedReportRecord
+): SavedReportRecord {
+  const fresh = createFreshDraft(settings, rec.templateId || 'whole_abdomen');
+  return {
+    ...fresh,
+    ...rec,
+    pregnancy: {
+      ...fresh.pregnancy,
+      ...(rec.pregnancy ?? {}),
+      twinB: {
+        ...fresh.pregnancy.twinB,
+        ...(rec.pregnancy?.twinB ?? {}),
+      },
+      anomalyChecklist: {
+        ...fresh.pregnancy.anomalyChecklist,
+        ...(rec.pregnancy?.anomalyChecklist ?? {}),
+      },
+    },
+    postpartum: {
+      ...fresh.postpartum,
+      ...(rec.postpartum ?? {}),
+    },
+    breast: {
+      ...fresh.breast,
+      ...(rec.breast ?? {}),
+    },
+    softTissue: {
+      ...fresh.softTissue,
+      ...(rec.softTissue ?? {}),
+    },
+  };
 }
 
 export function loadReports(settings: AppSettings): SavedReportRecord[] {
   const existing = safeReadJson<SavedReportRecord[] | null>(KEYS.REPORTS, null);
   if (existing !== null) {
-    return existing.map((rec) => {
-      const fresh = createFreshDraft(settings, rec.templateId || 'whole_abdomen');
-      return {
-        ...fresh,
-        ...rec,
-        pregnancy: {
-          ...fresh.pregnancy,
-          ...(rec.pregnancy ?? {}),
-          twinB: {
-            ...fresh.pregnancy.twinB,
-            ...(rec.pregnancy?.twinB ?? {}),
-          },
-          anomalyChecklist: {
-            ...fresh.pregnancy.anomalyChecklist,
-            ...(rec.pregnancy?.anomalyChecklist ?? {}),
-          },
-        },
-        postpartum: {
-          ...fresh.postpartum,
-          ...(rec.postpartum ?? {}),
-        },
-        breast: {
-          ...fresh.breast,
-          ...(rec.breast ?? {}),
-        },
-        softTissue: {
-          ...fresh.softTissue,
-          ...(rec.softTissue ?? {}),
-        },
-      };
-    });
+    return existing.map((rec) => normalizeReportRecord(settings, rec));
   }
   const alreadySeeded = localStorage.getItem(KEYS.SEEDED);
   if (!alreadySeeded) {
     const seeded = getSeedReports(settings);
     safeWriteJson(KEYS.REPORTS, seeded);
+    if (hasIndexedDb()) {
+      void idbPut(IDB_STORE_RECORDS, 'reports_v1', seeded);
+    }
     try {
       localStorage.setItem(KEYS.SEEDED, '1');
     } catch {
@@ -402,8 +681,29 @@ export function loadReports(settings: AppSettings): SavedReportRecord[] {
   return [];
 }
 
-export function saveReports(reports: SavedReportRecord[]): void {
-  safeWriteJson(KEYS.REPORTS, reports);
+export async function hydrateReportsFromIdb(
+  settings: AppSettings
+): Promise<SavedReportRecord[] | null> {
+  if (!hasIndexedDb()) return null;
+  const stored = await idbGet<SavedReportRecord[]>(IDB_STORE_RECORDS, 'reports_v1');
+  if (!Array.isArray(stored)) return null;
+  return stored.map((rec) => normalizeReportRecord(settings, rec));
+}
+
+export function saveReports(reports: SavedReportRecord[]): StorageWriteResult {
+  if (hasIndexedDb()) {
+    void idbPut(IDB_STORE_RECORDS, 'reports_v1', reports);
+  }
+  const lsRes = safeWriteJson(KEYS.REPORTS, reports);
+  if (!lsRes.ok && lsRes.quotaExceeded && hasIndexedDb()) {
+    // Keep localStorage under quota by caching only the latest 10 reports synchronously while IndexedDB holds full archive
+    safeWriteJson(KEYS.REPORTS, reports.slice(0, 10));
+    return {
+      ok: true,
+      quotaExceeded: false,
+    };
+  }
+  return lsRes;
 }
 
 export function loadActiveDraft(settings: AppSettings): ReportDraftState {
@@ -446,24 +746,24 @@ export function loadActiveDraft(settings: AppSettings): ReportDraftState {
   return createFreshDraft(settings, 'whole_abdomen');
 }
 
-export function saveActiveDraft(draft: ReportDraftState): void {
-  safeWriteJson(KEYS.ACTIVE_DRAFT, draft);
+export function saveActiveDraft(draft: ReportDraftState): StorageWriteResult {
+  return safeWriteJson(KEYS.ACTIVE_DRAFT, draft);
 }
 
 export function loadCustomTemplates(): ScanTemplate[] {
   return safeReadJson<ScanTemplate[]>(KEYS.CUSTOM_TEMPLATES, []);
 }
 
-export function saveCustomTemplates(templates: ScanTemplate[]): void {
-  safeWriteJson(KEYS.CUSTOM_TEMPLATES, templates);
+export function saveCustomTemplates(templates: ScanTemplate[]): StorageWriteResult {
+  return safeWriteJson(KEYS.CUSTOM_TEMPLATES, templates);
 }
 
 export function loadCustomPresets(): CustomPresetRecord[] {
   return safeReadJson<CustomPresetRecord[]>(KEYS.CUSTOM_PRESETS, []);
 }
 
-export function saveCustomPresets(presets: CustomPresetRecord[]): void {
-  safeWriteJson(KEYS.CUSTOM_PRESETS, presets);
+export function saveCustomPresets(presets: CustomPresetRecord[]): StorageWriteResult {
+  return safeWriteJson(KEYS.CUSTOM_PRESETS, presets);
 }
 
 export function getAllTemplates(customTemplates: ScanTemplate[]): ScanTemplate[] {

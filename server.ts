@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -8,7 +8,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+const jsonBodyParser: RequestHandler = express.json({ limit: '1mb' }) as unknown as RequestHandler;
+app.use(jsonBodyParser);
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -37,6 +38,22 @@ interface QuickFillBody {
   templateName?: string;
   patientSex?: string;
   organs?: Array<{ id: string; label: string; normalSummary: string }>;
+}
+
+const MODEL_CHAIN: Array<{ model: string; thinkingLevel: ThinkingLevel }> = [
+  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+  { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+];
+
+function isQuotaOrRateLimitError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const msg = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number; code?: number }).status ?? (err as { code?: number }).code;
+  return (
+    status === 429 ||
+    status === 503 ||
+    /429|resource_exhausted|quota|rate\s*limit|too\s*many\s*requests|overloaded|unavailable/i.test(msg)
+  );
 }
 
 app.post('/api/ai/quick-fill', async (req, res) => {
@@ -75,53 +92,81 @@ Instructions:
 5. Also suggest concise clinical advice lines if appropriate (or empty array if none needed).
 6. Do NOT invent abnormalities that are not in the doctor's notes.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'You are an expert consultant radiologist and sonologist assistant formatting ultrasound findings into concise, accurate clinical English standard in Bangladesh and international RSNA radiology reporting.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            organUpdates: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  organId: { type: Type.STRING, description: 'Exact organ id from the template list' },
-                  status: { type: Type.STRING, description: 'Either "normal" or "abnormal"' },
-                  measurement: { type: Type.STRING, description: 'Optional size measurement if normal, else empty string' },
-                  customFinding: { type: Type.STRING, description: 'Polished clinical description of the abnormal finding' },
-                  impressionLine: { type: Type.STRING, description: 'Short diagnostic impression phrase for this finding' },
+    let lastErr: unknown = null;
+    for (const candidate of MODEL_CHAIN) {
+      try {
+        const response = await ai.models.generateContent({
+          model: candidate.model,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are an expert consultant radiologist and sonologist assistant formatting ultrasound findings into concise, accurate clinical English standard in Bangladesh and international RSNA radiology reporting.',
+            thinkingConfig: { thinkingLevel: candidate.thinkingLevel },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                organUpdates: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      organId: { type: Type.STRING, description: 'Exact organ id from the template list' },
+                      status: { type: Type.STRING, description: 'Either "normal" or "abnormal"' },
+                      measurement: { type: Type.STRING, description: 'Optional size measurement if normal, else empty string' },
+                      customFinding: { type: Type.STRING, description: 'Polished clinical description of the abnormal finding' },
+                      impressionLine: { type: Type.STRING, description: 'Short diagnostic impression phrase for this finding' },
+                    },
+                    required: ['organId', 'status', 'measurement', 'customFinding', 'impressionLine'],
+                  },
                 },
-                required: ['organId', 'status', 'measurement', 'customFinding', 'impressionLine'],
+                suggestedAdvice: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
               },
-            },
-            suggestedAdvice: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
+              required: ['organUpdates', 'suggestedAdvice'],
             },
           },
-          required: ['organUpdates', 'suggestedAdvice'],
-        },
-      },
-    });
+        });
 
-    const rawText = (response.text ?? '{}').trim();
-    const parsed = JSON.parse(rawText);
-    res.json(parsed);
+        const rawText = (response.text ?? '{}').trim();
+        const parsed = JSON.parse(rawText);
+        res.json({ ...parsed, modelUsed: candidate.model });
+        return;
+      } catch (modelErr: unknown) {
+        lastErr = modelErr;
+        // Fallback to lighter free-tier model if primary hits rate/quota/transient limit
+        if (isQuotaOrRateLimitError(modelErr)) {
+          continue;
+        }
+        throw modelErr;
+      }
+    }
+
+    throw lastErr ?? new Error('AI_QUOTA_EXHAUSTED');
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown server error';
     if (message === 'GEMINI_API_KEY_MISSING') {
       res.status(503).json({
-        error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY in Settings > Secrets.',
+        fallbackRecommended: true,
+        error:
+          'Gemini API key is not configured on the server. Continue reporting seamlessly with Quick Macros, shorthand commands (e.g. fl2, gs12, bph), or manual organ selection.',
       });
       return;
     }
-    res.status(500).json({ error: `AI Quick Fill failed: ${message}` });
+    if (isQuotaOrRateLimitError(err)) {
+      res.status(429).json({
+        fallbackRecommended: true,
+        error:
+          'AI free-tier rate limit reached right now. Reporting is unaffected — continue seamlessly with Quick Macros, local shorthand (fl2, gs12, bph), or manual chips.',
+      });
+      return;
+    }
+    res.status(500).json({
+      fallbackRecommended: true,
+      error: `AI Quick Fill could not complete (${message}). Continue reporting seamlessly with Quick Macros or local shorthand.`,
+    });
   }
 });
 
@@ -150,23 +195,45 @@ app.post('/api/ai/polish', async (req, res) => {
         ? `Rewrite the following ultrasound impression into concise, unambiguous international radiology terminology without adding unstated diagnoses. Preserve all measurements and numbering:\n\n"${text}"`
         : `Rewrite the following ultrasound finding for "${organLabel}" into crisp, professional international radiology reporting language (1–2 concise sentences). Preserve exact measurements and clinical facts without adding unstated findings:\n\n"${text}"`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'You are a senior consultant radiologist. Return ONLY the polished clinical text with no markdown formatting, quotes, or conversational preamble.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      },
-    });
+    let lastErr: unknown = null;
+    for (const candidate of MODEL_CHAIN) {
+      try {
+        const response = await ai.models.generateContent({
+          model: candidate.model,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a senior consultant radiologist. Return ONLY the polished clinical text with no markdown formatting, quotes, or conversational preamble.',
+            thinkingConfig: { thinkingLevel: candidate.thinkingLevel },
+          },
+        });
 
-    const polished = (response.text ?? '').trim().replace(/^["']|["']$/g, '');
-    res.json({ polished });
+        const polished = (response.text ?? '').trim().replace(/^["']|["']$/g, '');
+        res.json({ polished, modelUsed: candidate.model });
+        return;
+      } catch (modelErr: unknown) {
+        lastErr = modelErr;
+        if (isQuotaOrRateLimitError(modelErr)) {
+          continue;
+        }
+        throw modelErr;
+      }
+    }
+
+    throw lastErr ?? new Error('AI_QUOTA_EXHAUSTED');
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown server error';
     if (message === 'GEMINI_API_KEY_MISSING') {
       res.status(503).json({
+        fallbackRecommended: true,
         error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+    if (isQuotaOrRateLimitError(err)) {
+      res.status(429).json({
+        fallbackRecommended: true,
+        error: 'AI free-tier rate limit reached right now. Your manual text remains intact for printing.',
       });
       return;
     }
@@ -188,7 +255,7 @@ async function startServer() {
       },
       appType: 'spa',
     });
-    app.use(vite.middlewares);
+    app.use(vite.middlewares as unknown as RequestHandler);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));

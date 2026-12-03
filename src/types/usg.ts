@@ -9,6 +9,7 @@ export type TemplateKind =
   | 'kub'
   | 'early_pregnancy'
   | 'pregnancy_profile'
+  | 'whole_abdomen_pregnancy'
   | 'postpartum'
   | 'breast'
   | 'soft_tissue';
@@ -50,6 +51,12 @@ export interface AbnormalPreset {
   rsnaKey?: string;
   /** For OBS presets that supersede the default "Single live intrauterine pregnancy" impression line (e.g. Missed Abortion, Ectopic, IUD) */
   suppressLiveSummary?: boolean;
+  /** Mutually exclusive group ID within the same organ (selecting one auto-replaces others in the same group) */
+  exclusiveGroup?: string;
+  /** Explicit list of preset IDs that cannot coexist with this preset on the same organ */
+  incompatibleWith?: string[];
+  /** When true, exclusivity/incompatibility only triggers if side ('Right'/'Left'/'Bilateral') overlaps */
+  sideExclusive?: boolean;
   isCustom?: boolean;
 }
 
@@ -75,6 +82,10 @@ export interface OrganDefinition {
   sizePlaceholder?: string;
   /** Default unit hint (e.g. 'cm', 'mm', 'ml') */
   sizeUnitHint?: string;
+  /** True for paired/bilateral organs that display separate Right and Left normal measurement boxes */
+  isPairedMeasurement?: boolean;
+  rightPlaceholder?: string;
+  leftPlaceholder?: string;
   presets: AbnormalPreset[];
 }
 
@@ -109,11 +120,15 @@ export interface SelectedPresetInstance {
 export interface OrganState {
   status: 'normal' | 'abnormal';
   measurement: string;
+  rightMeasurement?: string;
+  leftMeasurement?: string;
   selectedPresets: SelectedPresetInstance[];
   customFinding: string;
   customImpression: string;
   /** Optional direct manual edit of the rendered finding paragraph */
   manualFindingOverride?: string;
+  /** When true, omits this organ completely from findings, A4 preview, and auto-impression */
+  excluded?: boolean;
 }
 
 export interface KubPvrData {
@@ -121,7 +136,7 @@ export interface KubPvrData {
   postVoidMl: string;
 }
 
-export type EddMode = 'auto' | 'bpd' | 'fl' | 'lmp' | 'manual';
+export type EddMode = 'auto' | 'msd' | 'crl' | 'bpd' | 'fl' | 'lmp' | 'manual';
 
 export interface TwinFetusBiometry {
   bpdMm: string;
@@ -129,6 +144,7 @@ export interface TwinFetusBiometry {
   acMm: string;
   flMm: string;
   fhrBpm: string;
+  fhrRhythm?: 'Regular' | 'Irregular';
   presentation: string;
   fetalMovements: string;
   liquorVolume: string;
@@ -160,6 +176,7 @@ export interface PregnancyBiometryData {
   acMm: string;
   flMm: string;
   fhrBpm: string;
+  fhrRhythm?: 'Regular' | 'Irregular';
   eddMode: EddMode;
   manualEdd: string; // YYYY-MM-DD
   manualGa: string;
@@ -183,6 +200,14 @@ export interface PregnancyBiometryData {
   /** Optional Compact Basic Anomaly Survey checklist */
   includeAnomalyChecklist: boolean;
   anomalyChecklist: Record<string, string>;
+  /** When true, omits cervical length measurement text from cervix findings and biometry strip */
+  omitCervixLength?: boolean;
+  /** When true, omits LMP row/field from obstetric biometry summary strip */
+  omitLmp?: boolean;
+  /** Unit preferences for Pregnancy Profile & Early Pregnancy inputs */
+  biometryUnit?: 'mm' | 'cm';
+  liquorUnit?: 'cm' | 'mm';
+  cervixUnit?: 'cm' | 'mm';
 }
 
 export interface ReportDraftState {
@@ -257,6 +282,10 @@ export interface AppSettings {
   defaultDoctorId: string;
   print: PrintSettings;
   defaultFormat: ReportFormat;
+  /** When true, displays Patient Phone in PatientInfoForm and A4 report header (defaults to false) */
+  showPhoneField?: boolean;
+  /** When true, displays per-parameter GA/dating alongside BPD, HC, AC, FL, CRL, MSD on pregnancy reports (defaults to false) */
+  showPerParameterEdd?: boolean;
 }
 
 export interface CustomPresetRecord {

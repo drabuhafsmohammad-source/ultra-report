@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FilePlus2, Printer, Save, WifiOff } from 'lucide-react';
 import type {
   AppSettings,
   ChamberHeader,
@@ -16,6 +16,8 @@ import {
   exportAllDataToJson,
   generateId,
   getAllTemplates,
+  hydrateReportsFromIdb,
+  hydrateSettingsMediaFromIdb,
   loadActiveDraft,
   loadCustomPresets,
   loadCustomTemplates,
@@ -28,15 +30,19 @@ import {
   saveReports,
   saveSettings,
   todayIso,
+  type StorageWriteResult,
 } from './utils/storage';
 import {
   generateAutoImpression,
+  getMergedPresetsForOrgan,
   getVisibleOrgans,
+  mergePresetWithConflicts,
   renderOrganEntry,
 } from './utils/reportEngine';
 import { calculatePregnancyBiometry } from './utils/biometry';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { TopBar } from './components/TopBar';
+import { QuickCommandBar } from './components/QuickCommandBar';
 import { PatientInfoForm } from './components/PatientInfoForm';
 import { SpecializedScanPanels } from './components/SpecializedScanPanels';
 import { OrganFindingsEditor } from './components/OrganFindingsEditor';
@@ -46,6 +52,9 @@ import { HistoryModal } from './components/HistoryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { CreateTemplateModal } from './components/CreateTemplateModal';
 import { AiAssistModal, type AiQuickFillUpdate } from './components/AiAssistModal';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import type { QuickMacro } from './data/quickMacros';
+import type { LocalParseResult } from './utils/shorthandParser';
 
 const DEFAULT_ORGAN: OrganState = {
   status: 'normal',
@@ -54,6 +63,17 @@ const DEFAULT_ORGAN: OrganState = {
   customFinding: '',
   customImpression: '',
 };
+
+const NON_VIABLE_OB_IDS = new Set([
+  'pp_iud',
+  'ep_missed',
+  'ep_blighted',
+  'ep_rpoc',
+  'ep_complete_abortion',
+  'ep_ectopic',
+  'ep_molar',
+  'ep_pul',
+]);
 
 export default function App() {
   const isOnline = useOnlineStatus();
@@ -68,9 +88,18 @@ export default function App() {
   const [reports, setReports] = useState<SavedReportRecord[]>(() =>
     loadReports(loadSettings())
   );
-  const [draft, setDraft] = useState<ReportDraftState>(() =>
-    loadActiveDraft(loadSettings())
-  );
+  const [draft, setDraft] = useState<ReportDraftState>(() => {
+    const initial = loadActiveDraft(loadSettings());
+    if (
+      ['early_pregnancy', 'pregnancy_profile', 'whole_abdomen_pregnancy', 'postpartum'].includes(
+        initial.templateId
+      ) &&
+      initial.patient.sex !== 'Female'
+    ) {
+      return { ...initial, patient: { ...initial.patient, sex: 'Female' } };
+    }
+    return initial;
+  });
 
   const [mobileTab, setMobileTab] = useState<'edit' | 'preview'>('edit');
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -80,9 +109,75 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createTplOpen, setCreateTplOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [resetNormalConfirmOpen, setResetNormalConfirmOpen] = useState(false);
+  const [activeMacroId, setActiveMacroId] = useState<string | null>(null);
+  const [cameFromSex, setCameFromSex] = useState(false);
+
+  const reportsModifiedRef = useRef(false);
+  const settingsMediaModifiedRef = useRef(false);
+  const pendingPrintResetRef = useRef(false);
 
   const showToast = useCallback((text: string, tone: 'neutral' | 'error' = 'neutral') => {
     setToast({ text, tone });
+  }, []);
+
+  const reportStorageOutcome = useCallback(
+    (res: StorageWriteResult) => {
+      if (!res.ok && res.quotaExceeded) {
+        showToast(
+          'Browser storage quota reached. Export a JSON backup and remove old reports in History.',
+          'error'
+        );
+      }
+    },
+    [showToast]
+  );
+
+  // Hydrate heavy logos/signatures and full report archive from IndexedDB on mount
+  useEffect(() => {
+    let cancelled = false;
+    void hydrateSettingsMediaFromIdb(settings).then((hydrated) => {
+      if (cancelled || settingsMediaModifiedRef.current) return;
+      setSettings((prev) => ({
+        ...prev,
+        individualDoctor: {
+          ...prev.individualDoctor,
+          signatureDataUrl:
+            prev.individualDoctor.signatureDataUrl || hydrated.individualDoctor.signatureDataUrl,
+        },
+        centerHeader: {
+          ...prev.centerHeader,
+          logoDataUrl: prev.centerHeader.logoDataUrl || hydrated.centerHeader.logoDataUrl,
+        },
+        doctors: prev.doctors.map((d) => {
+          const match = hydrated.doctors.find((hd) => hd.id === d.id);
+          return {
+            ...d,
+            signatureDataUrl: d.signatureDataUrl || match?.signatureDataUrl || '',
+          };
+        }),
+        chambers: prev.chambers.map((c) => {
+          const match = hydrated.chambers.find((hc) => hc.id === c.id);
+          return {
+            ...c,
+            logoDataUrl: c.logoDataUrl || match?.logoDataUrl || '',
+          };
+        }),
+      }));
+    });
+
+    void hydrateReportsFromIdb(settings).then((idbReports) => {
+      if (cancelled || reportsModifiedRef.current || !idbReports) return;
+      if (idbReports.length >= reports.length) {
+        setReports(idbReports);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -94,31 +189,31 @@ export default function App() {
   // Persist active draft automatically (offline auto-draft)
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      saveActiveDraft(draft);
+      reportStorageOutcome(saveActiveDraft(draft));
       const now = new Date();
       setLastSavedAt(
         now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       );
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [draft]);
+  }, [draft, reportStorageOutcome]);
 
   // Persist settings, reports, custom templates, custom presets
   useEffect(() => {
-    saveSettings(settings);
-  }, [settings]);
+    reportStorageOutcome(saveSettings(settings));
+  }, [settings, reportStorageOutcome]);
 
   useEffect(() => {
-    saveReports(reports);
-  }, [reports]);
+    reportStorageOutcome(saveReports(reports));
+  }, [reports, reportStorageOutcome]);
 
   useEffect(() => {
-    saveCustomTemplates(customTemplates);
-  }, [customTemplates]);
+    reportStorageOutcome(saveCustomTemplates(customTemplates));
+  }, [customTemplates, reportStorageOutcome]);
 
   useEffect(() => {
-    saveCustomPresets(customPresets);
-  }, [customPresets]);
+    reportStorageOutcome(saveCustomPresets(customPresets));
+  }, [customPresets, reportStorageOutcome]);
 
   const allTemplates = useMemo(
     () => getAllTemplates(customTemplates),
@@ -129,6 +224,12 @@ export default function App() {
     () => allTemplates.find((t) => t.id === draft.templateId) ?? allTemplates[0],
     [allTemplates, draft.templateId]
   );
+
+  const isFemaleOnlyTemplate =
+    activeTemplate.kind === 'early_pregnancy' ||
+    activeTemplate.kind === 'pregnancy_profile' ||
+    activeTemplate.kind === 'whole_abdomen_pregnancy' ||
+    activeTemplate.kind === 'postpartum';
 
   const visibleOrgans = useMemo(
     () =>
@@ -143,7 +244,8 @@ export default function App() {
   const scanComputedContext = useMemo((): Record<string, string> | undefined => {
     if (
       activeTemplate.kind === 'early_pregnancy' ||
-      activeTemplate.kind === 'pregnancy_profile'
+      activeTemplate.kind === 'pregnancy_profile' ||
+      activeTemplate.kind === 'whole_abdomen_pregnancy'
     ) {
       const bio = calculatePregnancyBiometry(
         draft.pregnancy,
@@ -179,16 +281,23 @@ export default function App() {
 
   const renderedOrgans = useMemo(
     () =>
-      visibleOrgans.map((organ) =>
-        renderOrganEntry(
-          activeTemplate.id,
-          organ,
-          draft.organs[organ.id],
-          customPresets,
-          draft.pregnancy,
-          { breast: draft.breast, softTissue: draft.softTissue }
-        )
-      ),
+      visibleOrgans
+        .filter((organ) => !draft.organs[organ.id]?.excluded)
+        .map((organ) =>
+          renderOrganEntry(
+            activeTemplate.id,
+            organ,
+            draft.organs[organ.id],
+            customPresets,
+            draft.pregnancy,
+            {
+              breast: draft.breast,
+              softTissue: draft.softTissue,
+              allOrganStates: draft.organs,
+              scanDate: draft.patient.date,
+            }
+          )
+        ),
     [
       activeTemplate.id,
       visibleOrgans,
@@ -197,6 +306,7 @@ export default function App() {
       draft.pregnancy,
       draft.breast,
       draft.softTissue,
+      draft.patient.date,
     ]
   );
 
@@ -267,6 +377,7 @@ export default function App() {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
+      reportsModifiedRef.current = true;
       setReports((prev) => {
         const idx = prev.findIndex((r) => r.id === record.id);
         if (idx >= 0) {
@@ -280,6 +391,23 @@ export default function App() {
     [draft, activeTemplate.name, finalImpressionText]
   );
 
+  const resetDraftForNextPatient = useCallback(
+    (toastText: string) => {
+      const fresh = createFreshDraft(settings, draft.templateId);
+      fresh.format = draft.format;
+      fresh.activeDoctorId = draft.activeDoctorId;
+      fresh.activeChamberId = draft.activeChamberId;
+      setDraft(fresh);
+      setActiveMacroId(null);
+      setCameFromSex(false);
+      showToast(toastText);
+      window.requestAnimationFrame(() => {
+        document.getElementById('patient-name')?.focus();
+      });
+    },
+    [settings, draft.templateId, draft.format, draft.activeDoctorId, draft.activeChamberId, showToast]
+  );
+
   const handlePrint = useCallback(() => {
     // Save current report as completed when printing if patient name exists
     if (draft.patient.name.trim()) {
@@ -288,45 +416,88 @@ export default function App() {
     window.print();
   }, [draft.patient.name, upsertReportRecord]);
 
-  // Global Ctrl+P / Cmd+P print shortcut
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        handlePrint();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handlePrint]);
-
   const handleSaveDraft = () => {
     upsertReportRecord('draft');
     showToast('Draft saved to local archive.');
   };
 
-  const handleSaveAndNew = () => {
+  const handleSaveAndNew = useCallback(() => {
     upsertReportRecord('completed');
-    const fresh = createFreshDraft(settings, draft.templateId);
-    fresh.format = draft.format;
-    fresh.activeDoctorId = draft.activeDoctorId;
-    fresh.activeChamberId = draft.activeChamberId;
-    setDraft(fresh);
-    showToast('Report archived. Ready for next patient.');
-  };
+    resetDraftForNextPatient('Report archived. Ready for next patient.');
+  }, [upsertReportRecord, resetDraftForNextPatient]);
+
+  const handlePrintAndNext = useCallback(() => {
+    upsertReportRecord('completed');
+    pendingPrintResetRef.current = true;
+    const finalizeReset = () => {
+      if (!pendingPrintResetRef.current) return;
+      pendingPrintResetRef.current = false;
+      resetDraftForNextPatient('Report printed & archived. Ready for next patient.');
+    };
+    window.addEventListener('afterprint', finalizeReset, { once: true });
+    window.print();
+    window.setTimeout(finalizeReset, 200);
+  }, [upsertReportRecord, resetDraftForNextPatient]);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+P (Print), Ctrl/Cmd+K or Alt+Q (Smart Search), Alt+N (Save & New)
+  useEffect(() => {
+    const focusSmartBar = () => {
+      setMobileTab('edit');
+      const el = document.getElementById('quick-command-input');
+      if (el && el.offsetParent !== null) {
+        el.focus();
+        if (el instanceof HTMLInputElement) el.select();
+      } else {
+        window.requestAnimationFrame(() => {
+          const nextEl = document.getElementById('quick-command-input');
+          nextEl?.focus();
+          if (nextEl instanceof HTMLInputElement) nextEl.select();
+        });
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === 'p' || e.code === 'KeyP')) {
+        e.preventDefault();
+        handlePrint();
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'k' || e.code === 'KeyK')) {
+        e.preventDefault();
+        focusSmartBar();
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && (key === 'n' || e.code === 'KeyN')) {
+        e.preventDefault();
+        handleSaveAndNew();
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && (key === 'q' || e.code === 'KeyQ')) {
+        e.preventDefault();
+        focusSmartBar();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handlePrint, handleSaveAndNew]);
 
   const handleSelectTemplate = (templateId: string) => {
     if (templateId === draft.templateId) return;
+    setActiveMacroId(null);
     const isFemaleDefault =
       templateId === 'early_pregnancy' ||
       templateId === 'pregnancy_profile' ||
+      templateId === 'whole_abdomen_pregnancy' ||
       templateId === 'postpartum' ||
       templateId === 'breast';
     const isMaleDefault = templateId === 'scrotum';
+    const fresh = createFreshDraft(settings, templateId);
     setDraft((prev) => ({
       ...prev,
       templateId,
-      organs: {},
+      organs: fresh.organs,
+      kubPvr: fresh.kubPvr,
+      pregnancy: fresh.pregnancy,
+      postpartum: fresh.postpartum,
+      breast: fresh.breast,
+      softTissue: fresh.softTissue,
+      adviceList: fresh.adviceList,
+      customAdvice: '',
       impressionOverride: null,
       findingsManualOverride: null,
       patient: {
@@ -340,19 +511,62 @@ export default function App() {
     organId: string,
     updater: (prev: OrganState) => OrganState
   ) => {
-    setDraft((prev) => ({
-      ...prev,
-      organs: {
+    setActiveMacroId(null);
+    setDraft((prev) => {
+      const prevOrgan = prev.organs[organId] ?? DEFAULT_ORGAN;
+      const nextOrgan = updater(prevOrgan);
+      const nextOrgans = {
         ...prev.organs,
-        [organId]: updater(prev.organs[organId] ?? DEFAULT_ORGAN),
-      },
-    }));
+        [organId]: nextOrgan,
+      };
+      let nextPregnancy = prev.pregnancy;
+      if (organId === 'pp_fetus' || organId === 'ep_gsac') {
+        const hadNonViable =
+          prevOrgan.status === 'abnormal' &&
+          prevOrgan.selectedPresets.some((p) => NON_VIABLE_OB_IDS.has(p.presetId));
+        const hasNonViable =
+          nextOrgan.status === 'abnormal' &&
+          nextOrgan.selectedPresets.some((p) => NON_VIABLE_OB_IDS.has(p.presetId));
+        if (!hadNonViable && hasNonViable) {
+          nextPregnancy = {
+            ...prev.pregnancy,
+            cardiacActivity: 'Absent',
+            fhrBpm: '',
+            fetalMovements: organId === 'pp_fetus' ? 'Absent' : prev.pregnancy.fetalMovements,
+          };
+        } else if (hadNonViable && !hasNonViable) {
+          nextPregnancy = {
+            ...prev.pregnancy,
+            cardiacActivity: 'Present',
+            fetalMovements:
+              organId === 'pp_fetus' && prev.pregnancy.fetalMovements === 'Absent'
+                ? 'Present / Active'
+                : prev.pregnancy.fetalMovements,
+          };
+        }
+      }
+      return {
+        ...prev,
+        organs: nextOrgans,
+        pregnancy: nextPregnancy,
+      };
+    });
   };
 
   const handleResetAllNormal = () => {
+    setActiveMacroId(null);
+    const fresh = createFreshDraft(settings, draft.templateId);
     setDraft((prev) => ({
       ...prev,
-      organs: {},
+      organs: fresh.organs,
+      pregnancy: {
+        ...prev.pregnancy,
+        cardiacActivity: 'Present',
+        fetalMovements:
+          prev.pregnancy.fetalMovements === 'Absent'
+            ? 'Present / Active'
+            : prev.pregnancy.fetalMovements,
+      },
       impressionOverride: null,
       findingsManualOverride: null,
     }));
@@ -390,12 +604,22 @@ export default function App() {
     record: SavedReportRecord,
     mode: 'edit' | 'duplicate' | 'print'
   ) => {
+    const recordTemplate = allTemplates.find((t) => t.id === record.templateId);
+    const forceFemale =
+      recordTemplate?.kind === 'early_pregnancy' ||
+      recordTemplate?.kind === 'pregnancy_profile' ||
+      recordTemplate?.kind === 'whole_abdomen_pregnancy' ||
+      recordTemplate?.kind === 'postpartum';
+    const normalizedPatient = forceFemale
+      ? { ...record.patient, sex: 'Female' as const }
+      : record.patient;
+
     if (mode === 'duplicate') {
       setDraft({
         ...record,
         id: generateId('rpt'),
         patient: {
-          ...record.patient,
+          ...normalizedPatient,
           date: todayIso(),
           patientId: `USG-${new Date().getFullYear().toString().slice(-2)}${String(
             Math.floor(1000 + Math.random() * 9000)
@@ -410,7 +634,7 @@ export default function App() {
       id: record.id,
       templateId: record.templateId,
       format: record.format,
-      patient: record.patient,
+      patient: normalizedPatient,
       organs: record.organs,
       kubPvr: record.kubPvr,
       pregnancy: record.pregnancy,
@@ -442,6 +666,7 @@ export default function App() {
   };
 
   const handleDeleteReport = (id: string) => {
+    reportsModifiedRef.current = true;
     setReports((prev) => prev.filter((r) => r.id !== id));
     showToast('Removed report from local archive.');
   };
@@ -466,6 +691,8 @@ export default function App() {
   const handleImportBackup = (rawJson: string): { ok: boolean; message: string } => {
     try {
       const payload = parseBackupJson(rawJson);
+      settingsMediaModifiedRef.current = true;
+      reportsModifiedRef.current = true;
       setSettings(payload.settings);
       setReports(payload.reports);
       setCustomTemplates(payload.customTemplates);
@@ -517,12 +744,14 @@ export default function App() {
 
   const handleApplyQuickFill = (
     updates: AiQuickFillUpdate[],
-    suggestedAdvice: string[]
+    suggestedAdvice: string[],
+    modelUsed?: string
   ) => {
+    setActiveMacroId(null);
     setDraft((prev) => {
       const nextOrgans: Record<string, OrganState> = { ...prev.organs };
       for (const item of updates) {
-        if (!visibleOrgans.some((o) => o.id === item.organId)) continue;
+        if (!activeTemplate.organs.some((o) => o.id === item.organId)) continue;
         if (item.status === 'abnormal') {
           nextOrgans[item.organId] = {
             status: 'abnormal',
@@ -545,10 +774,162 @@ export default function App() {
         organs: nextOrgans,
         adviceList: nextAdvice,
         impressionOverride: null,
+        findingsManualOverride: null,
       };
     });
-    showToast(`AI structured ${updates.length} organ finding(s).`);
+    showToast(
+      `AI structured ${updates.length} organ finding(s)${modelUsed ? ` (${modelUsed})` : ''}.`
+    );
   };
+
+  const handleApplyLocalParse = useCallback(
+    (result: LocalParseResult) => {
+      setActiveMacroId(null);
+      setDraft((prev) => {
+        const nextOrgans: Record<string, OrganState> = result.isResetNormal
+          ? { ...createFreshDraft(settings, activeTemplate.id).organs }
+          : { ...prev.organs };
+
+        for (const item of result.organUpdates) {
+          const organDef = activeTemplate.organs.find((o) => o.id === item.organId);
+          if (!organDef) continue;
+          const existing = nextOrgans[item.organId] ?? DEFAULT_ORGAN;
+
+          if (item.status === 'abnormal') {
+            if (item.preset) {
+              const allPresets = getMergedPresetsForOrgan(
+                activeTemplate.id,
+                organDef,
+                customPresets
+              );
+              const nextSelected = mergePresetWithConflicts(
+                existing.selectedPresets,
+                {
+                  presetId: item.preset.presetId,
+                  values: { ...item.preset.values },
+                },
+                allPresets
+              );
+              nextOrgans[item.organId] = {
+                ...existing,
+                excluded: false,
+                status: 'abnormal',
+                measurement: item.measurement ?? existing.measurement,
+                selectedPresets: nextSelected,
+                customFinding: item.customFinding ?? existing.customFinding,
+                customImpression: item.customImpression ?? existing.customImpression,
+              };
+            } else {
+              nextOrgans[item.organId] = {
+                ...existing,
+                excluded: false,
+                status: 'abnormal',
+                measurement: item.measurement ?? existing.measurement,
+                customFinding: item.customFinding ?? existing.customFinding,
+                customImpression: item.customImpression ?? existing.customImpression,
+              };
+            }
+          } else {
+            nextOrgans[item.organId] = {
+              ...existing,
+              excluded: false,
+              status: 'normal',
+              measurement: item.measurement ?? '',
+              selectedPresets: [],
+              customFinding: '',
+              customImpression: '',
+            };
+          }
+        }
+
+        const nextAdvice =
+          result.isResetNormal && result.organUpdates.length === 0
+            ? []
+            : Array.from(new Set([...prev.adviceList, ...result.suggestedAdvice]));
+
+        return {
+          ...prev,
+          organs: nextOrgans,
+          kubPvr: result.kubPvrUpdate
+            ? { ...prev.kubPvr, ...result.kubPvrUpdate }
+            : prev.kubPvr,
+          pregnancy: result.pregnancyUpdate
+            ? { ...prev.pregnancy, ...result.pregnancyUpdate }
+            : result.isResetNormal
+              ? {
+                  ...prev.pregnancy,
+                  cardiacActivity: 'Present',
+                  fhrRhythm: 'Regular',
+                  fetalMovements:
+                    prev.pregnancy.fetalMovements === 'Absent'
+                      ? 'Present / Active'
+                      : prev.pregnancy.fetalMovements,
+                }
+              : prev.pregnancy,
+          breast: result.breastUpdate
+            ? { ...prev.breast, ...result.breastUpdate }
+            : prev.breast,
+          softTissue: result.softTissueUpdate
+            ? { ...prev.softTissue, ...result.softTissueUpdate }
+            : prev.softTissue,
+          patient: result.suggestedSex
+            ? { ...prev.patient, sex: result.suggestedSex }
+            : prev.patient,
+          adviceList: nextAdvice,
+          impressionOverride: null,
+          findingsManualOverride: null,
+        };
+      });
+      showToast(
+        result.summaryParts.length > 0
+          ? `Applied: ${result.summaryParts.join(' · ')}`
+          : 'Report updated locally.'
+      );
+    },
+    [activeTemplate.id, activeTemplate.organs, customPresets, showToast]
+  );
+
+  const handleApplyMacro = useCallback(
+    (macro: QuickMacro) => {
+      const fresh = createFreshDraft(settings, draft.templateId);
+      const nextOrgans: Record<string, OrganState> = { ...fresh.organs };
+      for (const [organId, presets] of Object.entries(macro.organs)) {
+        if (presets.length === 0) continue;
+        nextOrgans[organId] = {
+          status: 'abnormal',
+          measurement: '',
+          selectedPresets: presets.map((p) => ({
+            presetId: p.presetId,
+            values: { ...p.values },
+          })),
+          customFinding: '',
+          customImpression: '',
+        };
+      }
+      setActiveMacroId(macro.id);
+      setDraft((prev) => ({
+        ...prev,
+        organs: nextOrgans,
+        kubPvr: macro.kubPvr ? { ...fresh.kubPvr, ...macro.kubPvr } : fresh.kubPvr,
+        pregnancy: macro.pregnancy
+          ? { ...fresh.pregnancy, ...macro.pregnancy }
+          : fresh.pregnancy,
+        postpartum: macro.postpartum
+          ? { ...fresh.postpartum, ...macro.postpartum }
+          : fresh.postpartum,
+        breast: macro.breast ? { ...fresh.breast, ...macro.breast } : fresh.breast,
+        patient: macro.requiredSex
+          ? { ...prev.patient, sex: macro.requiredSex }
+          : prev.patient,
+        adviceList: macro.adviceList ? [...macro.adviceList] : [],
+        customAdvice: '',
+        impressionOverride: null,
+        findingsManualOverride: null,
+      }));
+      showToast(`Applied macro: ${macro.label}`);
+    },
+    [settings, draft.templateId, showToast]
+  );
 
   const completedCount = useMemo(
     () => reports.filter((r) => r.status === 'completed').length,
@@ -560,13 +941,23 @@ export default function App() {
   );
 
   return (
-    <div className="print-app-shell flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
+    <div className="print-app-shell flex h-screen flex-col overflow-hidden bg-gradient-to-br from-cyan-50/80 via-slate-50 to-indigo-50/70 text-slate-900">
       <TopBar
+        templates={allTemplates}
+        activeTemplate={activeTemplate}
+        onSelectTemplate={handleSelectTemplate}
+        onOpenCreateTemplate={() => setCreateTplOpen(true)}
+        settings={settings}
+        activeDoctor={activeDoctor}
+        onChangeDoctorId={(id) =>
+          setDraft((prev) => ({ ...prev, activeDoctorId: id }))
+        }
         format={draft.format}
         onFormatChange={(fmt: ReportFormat) =>
           setDraft((prev) => ({ ...prev, format: fmt }))
         }
         onPrint={handlePrint}
+        onPrintAndNext={handlePrintAndNext}
         onSaveDraft={handleSaveDraft}
         onSaveAndNew={handleSaveAndNew}
         onOpenHistory={() => setHistoryOpen(true)}
@@ -584,15 +975,35 @@ export default function App() {
       <main className="print-main flex flex-1 min-h-0 overflow-hidden">
         {/* Left Entry Panel (55% on Desktop) */}
         <div
-          className={`no-print clinical-scroll h-full overflow-y-auto p-4 lg:p-5 space-y-4 border-r border-slate-200 bg-slate-50 ${
+          className={`no-print clinical-scroll h-full overflow-y-auto p-3 lg:p-3.5 space-y-3 border-r border-slate-300/60 bg-gradient-to-br from-cyan-50/80 via-slate-50 to-indigo-50/70 ${
             mobileTab === 'edit' ? 'block w-full' : 'hidden'
           } lg:block lg:w-[55%]`}
         >
-          <PatientInfoForm
-            templates={allTemplates}
-            activeTemplateId={activeTemplate.id}
+          <QuickCommandBar
+            template={activeTemplate}
+            allTemplates={allTemplates}
             onSelectTemplate={handleSelectTemplate}
-            onOpenCreateTemplate={() => setCreateTplOpen(true)}
+            reports={reports}
+            onOpenHistoryReport={(rec) => handleLoadHistoryReport(rec, 'edit')}
+            visibleOrgans={visibleOrgans}
+            patientSex={draft.patient.sex}
+            scanDate={draft.patient.date}
+            isOnline={isOnline}
+            activeMacroId={activeMacroId}
+            onApplyLocalParse={handleApplyLocalParse}
+            onApplyAiFallback={handleApplyQuickFill}
+            onApplyMacro={handleApplyMacro}
+            cameFromSex={cameFromSex}
+            onClearCameFromSex={() => setCameFromSex(false)}
+            onReturnToSex={() => {
+              document.getElementById('patient-sex-active')?.focus();
+            }}
+            onTabExitAfterSex={() => {
+              document.getElementById('patient-ref')?.focus();
+            }}
+          />
+
+          <PatientInfoForm
             patient={draft.patient}
             onChangePatient={(patch) =>
               setDraft((prev) => ({
@@ -601,14 +1012,11 @@ export default function App() {
               }))
             }
             settings={settings}
-            activeDoctorId={activeDoctor.id}
-            activeChamberId={activeHeader.id}
-            onChangeDoctorId={(id) =>
-              setDraft((prev) => ({ ...prev, activeDoctorId: id }))
-            }
-            onChangeChamberId={(id) =>
-              setDraft((prev) => ({ ...prev, activeChamberId: id }))
-            }
+            femaleOnly={isFemaleOnlyTemplate}
+            onTabFromSex={() => {
+              setCameFromSex(true);
+              document.getElementById('quick-command-input')?.focus();
+            }}
           />
 
           <SpecializedScanPanels
@@ -623,10 +1031,57 @@ export default function App() {
             }
             pregnancy={draft.pregnancy}
             onChangePregnancy={(patch) =>
-              setDraft((prev) => ({
-                ...prev,
-                pregnancy: { ...prev.pregnancy, ...patch },
-              }))
+              setDraft((prev) => {
+                const nextPregnancy = {
+                  ...prev.pregnancy,
+                  ...patch,
+                  ...(patch.cervixLengthCm !== undefined ? { omitCervixLength: false } : {}),
+                };
+                let nextOrgans = prev.organs;
+                if (patch.cervixLengthCm !== undefined && patch.cervixLengthCm.trim() !== '') {
+                  const curCx = prev.organs.pp_cervix ?? DEFAULT_ORGAN;
+                  if (curCx.excluded) {
+                    nextOrgans = {
+                      ...nextOrgans,
+                      pp_cervix: { ...curCx, excluded: false },
+                    };
+                  }
+                }
+                if (
+                  patch.cardiacActivity === 'Present' &&
+                  prev.pregnancy.cardiacActivity === 'Absent'
+                ) {
+                  let changed = false;
+                  const updatedOrgans = { ...nextOrgans };
+                  for (const obOrganId of ['pp_fetus', 'ep_gsac'] as const) {
+                    const obState = updatedOrgans[obOrganId];
+                    if (!obState || obState.status !== 'abnormal') continue;
+                    const filtered = obState.selectedPresets.filter(
+                      (sp) => !NON_VIABLE_OB_IDS.has(sp.presetId)
+                    );
+                    if (filtered.length !== obState.selectedPresets.length) {
+                      changed = true;
+                      const hasRemaining =
+                        filtered.length > 0 ||
+                        Boolean(obState.customFinding.trim()) ||
+                        Boolean(obState.customImpression.trim());
+                      updatedOrgans[obOrganId] = {
+                        ...obState,
+                        status: hasRemaining ? 'abnormal' : 'normal',
+                        selectedPresets: filtered,
+                      };
+                    }
+                  }
+                  if (changed) {
+                    nextOrgans = updatedOrgans;
+                  }
+                }
+                return {
+                  ...prev,
+                  organs: nextOrgans,
+                  pregnancy: nextPregnancy,
+                };
+              })
             }
             postpartum={draft.postpartum}
             onChangePostpartum={(patch) =>
@@ -657,8 +1112,9 @@ export default function App() {
             organStates={draft.organs}
             customPresets={customPresets}
             computedContext={scanComputedContext}
+            breastSide={activeTemplate.kind === 'breast' ? draft.breast.side : undefined}
             onUpdateOrgan={handleUpdateOrgan}
-            onResetAllNormal={handleResetAllNormal}
+            onResetAllNormal={() => setResetNormalConfirmOpen(true)}
             onSaveCustomPreset={handleSaveCustomPreset}
             onPolishText={(text, organLabel) =>
               handlePolishText(text, organLabel, 'finding')
@@ -688,6 +1144,51 @@ export default function App() {
             }
             isOnline={isOnline}
           />
+
+          {/* Bottom Quick Print & Save Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/95 px-3.5 py-2.5 shadow-sm ring-1 ring-slate-900/5 border border-slate-200/70">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSaveDraft}
+                data-testid="bottom-save-draft-btn"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+              >
+                <Save className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+                Save Draft
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveAndNew}
+                data-testid="bottom-save-new-btn"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+              >
+                <FilePlus2 className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                Save &amp; New
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrint}
+                data-testid="bottom-print-btn"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 transition-colors cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                Print
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintAndNext}
+                data-testid="bottom-print-next-btn"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 px-3.5 text-xs font-bold text-white shadow-sm hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400 transition-all cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                Print &amp; Next
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Right Live A4 Print Preview Panel (45% on Desktop) */}
@@ -704,6 +1205,9 @@ export default function App() {
             settings={settings}
             activeDoctor={activeDoctor}
             activeHeader={activeHeader}
+            onFormatChange={(fmt: ReportFormat) =>
+              setDraft((prev) => ({ ...prev, format: fmt }))
+            }
             onToggleFitToOnePage={() =>
               setSettings((prev) => ({
                 ...prev,
@@ -730,7 +1234,13 @@ export default function App() {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
-        onUpdateSettings={setSettings}
+        onUpdateSettings={(next) => {
+          settingsMediaModifiedRef.current = true;
+          if (next.defaultChamberId !== settings.defaultChamberId) {
+            setDraft((prev) => ({ ...prev, activeChamberId: next.defaultChamberId }));
+          }
+          setSettings(next);
+        }}
         customPresets={customPresets}
         onDeleteCustomPreset={(id) =>
           setCustomPresets((prev) => prev.filter((p) => p.id !== id))
@@ -739,7 +1249,7 @@ export default function App() {
         onDeleteCustomTemplate={(id) => {
           setCustomTemplates((prev) => prev.filter((t) => t.id !== id));
           if (draft.templateId === id) {
-            setDraft((prev) => ({ ...prev, templateId: 'whole_abdomen' }));
+            handleSelectTemplate('whole_abdomen');
           }
         }}
         onExportBackup={handleExportBackup}
@@ -751,10 +1261,18 @@ export default function App() {
         onClose={() => setCreateTplOpen(false)}
         onCreateTemplate={(tpl) => {
           setCustomTemplates((prev) => [...prev, tpl]);
+          const fresh = createFreshDraft(settings, tpl.id);
           setDraft((prev) => ({
             ...prev,
             templateId: tpl.id,
-            organs: {},
+            organs: fresh.organs,
+            kubPvr: fresh.kubPvr,
+            pregnancy: fresh.pregnancy,
+            postpartum: fresh.postpartum,
+            breast: fresh.breast,
+            softTissue: fresh.softTissue,
+            adviceList: fresh.adviceList,
+            customAdvice: '',
             impressionOverride: null,
             findingsManualOverride: null,
           }));
@@ -769,7 +1287,24 @@ export default function App() {
         template={activeTemplate}
         visibleOrgans={visibleOrgans}
         patientSex={draft.patient.sex}
+        scanDate={draft.patient.date}
+        onApplyLocalParse={handleApplyLocalParse}
         onApplyQuickFill={handleApplyQuickFill}
+      />
+
+      <ConfirmDialog
+        isOpen={resetNormalConfirmOpen}
+        title="Reset All Findings to Normal?"
+        message="This will clear all selected abnormal pathologies, custom organ notes, omitted organ toggles, and manual overrides back to normal defaults."
+        confirmLabel="Yes, Reset"
+        cancelLabel="No, Keep"
+        tone="danger"
+        onConfirm={() => {
+          handleResetAllNormal();
+          setResetNormalConfirmOpen(false);
+          showToast('All organ findings reset to normal.');
+        }}
+        onCancel={() => setResetNormalConfirmOpen(false)}
       />
 
       {/* Non-intrusive Offline Banner */}

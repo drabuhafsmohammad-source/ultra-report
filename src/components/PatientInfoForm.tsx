@@ -1,162 +1,55 @@
 import React from 'react';
-import { Plus, Building2, Stethoscope } from 'lucide-react';
-import type {
-  AgeUnit,
-  AppSettings,
-  PatientInfo,
-  PatientSex,
-  ScanTemplate,
-} from '../types/usg';
+import { UserRound } from 'lucide-react';
+import type { AgeUnit, AppSettings, PatientInfo, PatientSex } from '../types/usg';
 
 interface PatientInfoFormProps {
-  templates: ScanTemplate[];
-  activeTemplateId: string;
-  onSelectTemplate: (templateId: string) => void;
-  onOpenCreateTemplate: () => void;
   patient: PatientInfo;
   onChangePatient: (updates: Partial<PatientInfo>) => void;
   settings: AppSettings;
-  activeDoctorId: string;
-  activeChamberId: string;
-  onChangeDoctorId: (id: string) => void;
-  onChangeChamberId: (id: string) => void;
+  femaleOnly?: boolean;
+  onTabFromSex?: () => void;
 }
 
 export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
-  templates,
-  activeTemplateId,
-  onSelectTemplate,
-  onOpenCreateTemplate,
   patient,
   onChangePatient,
   settings,
-  activeDoctorId,
-  activeChamberId,
-  onChangeDoctorId,
-  onChangeChamberId,
+  femaleOnly = false,
+  onTabFromSex,
 }) => {
+  const showPhone = Boolean(settings.showPhoneField);
+
+  const getActiveSexClass = (sexOption: PatientSex) => {
+    if (sexOption === 'Male') {
+      return 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-xs';
+    }
+    if (sexOption === 'Female') {
+      return 'bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-xs';
+    }
+    return 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-xs';
+  };
+
+  const sexOptions: PatientSex[] = femaleOnly ? ['Female'] : ['Male', 'Female', 'Other'];
+
   return (
-    <section className="space-y-4">
-      {/* Scan Template Selector + Active Profile Switcher */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className="font-display text-sm font-bold text-slate-900">Scan Template</h2>
-            <span className="text-xs text-slate-400">·</span>
-            <span className="text-xs text-slate-500 tabular-nums">{templates.length} templates</span>
-          </div>
+    <section
+      aria-label="Patient Information"
+      className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-900/5"
+    >
+      {/* Slim Colourful Top Accent Strip */}
+      <div className="h-[3px] w-full bg-gradient-to-r from-sky-500 via-cyan-500 to-indigo-500" />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Profile Context Selector: Doctor dropdown in Diagnostic Center Mode, Chamber dropdown in Individual Doctor Mode */}
-            {settings.profileMode === 'diagnostic_center' ? (
-              <div className="flex items-center gap-1.5">
-                <Stethoscope className="h-3.5 w-3.5 text-teal-700 shrink-0" aria-hidden="true" />
-                <select
-                  aria-label="Reporting Sonologist"
-                  value={activeDoctorId}
-                  onChange={(e) => onChangeDoctorId(e.target.value)}
-                  className="h-7 max-w-[200px] truncate rounded-md border border-slate-200 bg-slate-50 px-2 text-xs font-medium text-slate-800 focus:border-teal-600 focus:outline-none"
-                >
-                  {settings.doctors.map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5">
-                <Building2 className="h-3.5 w-3.5 text-teal-700 shrink-0" aria-hidden="true" />
-                <select
-                  aria-label="Active Chamber Header"
-                  value={activeChamberId}
-                  onChange={(e) => onChangeChamberId(e.target.value)}
-                  className="h-7 max-w-[210px] truncate rounded-md border border-slate-200 bg-slate-50 px-2 text-xs font-medium text-slate-800 focus:border-teal-600 focus:outline-none"
-                >
-                  {settings.chambers.map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      {ch.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenCreateTemplate}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-teal-600 hover:text-teal-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Create Custom Template
-            </button>
-          </div>
-        </div>
-
-        {/* 1-Click Template Buttons Grouped by Clinical Category */}
-        <div className="mt-3 space-y-2" role="radiogroup" aria-label="Select ultrasound scan template">
-          {(() => {
-            const groups: Array<{ label: string; items: ScanTemplate[] }> = [];
-            const findOrAdd = (label: string) => {
-              let g = groups.find((x) => x.label === label);
-              if (!g) {
-                g = { label, items: [] };
-                groups.push(g);
-              }
-              return g;
-            };
-            for (const tpl of templates) {
-              const cat =
-                tpl.category === 'Obstetrics'
-                  ? 'Obstetrics'
-                  : tpl.category === 'Small Parts & Superficial' || tpl.category === 'Small Parts'
-                    ? 'Small Parts & Superficial'
-                    : tpl.isCustom
-                      ? 'Custom'
-                      : 'Abdomen & Pelvis';
-              findOrAdd(cat).items.push(tpl);
-            }
-            return groups.map((group) => (
-              <div key={group.label} className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mr-1 min-w-[116px]">
-                  {group.label}
-                </span>
-                {group.items.map((tpl) => {
-                  const isActive = tpl.id === activeTemplateId;
-                  return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={isActive}
-                      onClick={() => onSelectTemplate(tpl.id)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                        isActive
-                          ? 'bg-teal-700 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 hover:text-slate-900'
-                      }`}
-                    >
-                      {tpl.shortTitle}
-                    </button>
-                  );
-                })}
-              </div>
-            ));
-          })()}
-        </div>
-      </div>
-
-      {/* Patient Demographics Grid */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h2 className="font-display text-sm font-bold text-slate-900">Patient Information</h2>
-          <span className="font-mono-tabular text-xs text-slate-500">ID: {patient.patientId || '—'}</span>
-        </div>
-
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-3">
-          {/* Patient Name */}
+      <div className="p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          {/* Row 1: Patient Name (with soft-tinted icon badge) + Age + Colour-Coded Sex Pills */}
           <div className="sm:col-span-5">
-            <label htmlFor="patient-name" className="block text-xs font-medium text-slate-600 mb-1">
+            <label
+              htmlFor="patient-name"
+              className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-sky-100 text-sky-600 ring-1 ring-sky-200/80">
+                <UserRound className="h-2.5 w-2.5" aria-hidden="true" />
+              </span>
               Patient Name
             </label>
             <input
@@ -165,13 +58,12 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
               value={patient.name}
               onChange={(e) => onChangePatient({ name: e.target.value })}
               placeholder="e.g. Md. Rafiqul Islam"
-              className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
             />
           </div>
 
-          {/* Age + Unit */}
           <div className="sm:col-span-3">
-            <label htmlFor="patient-age" className="block text-xs font-medium text-slate-600 mb-1">
+            <label htmlFor="patient-age" className="block text-[11px] font-semibold text-slate-600 mb-1 leading-4">
               Age
             </label>
             <div className="flex">
@@ -182,13 +74,13 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
                 value={patient.age}
                 onChange={(e) => onChangePatient({ age: e.target.value })}
                 placeholder="45"
-                className="h-9 w-full rounded-l-md border border-r-0 border-slate-300 bg-white px-2.5 text-sm font-mono-tabular text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                className="h-8.5 w-full rounded-l-lg border border-r-0 border-slate-200 bg-slate-50/50 px-2.5 text-sm font-mono-tabular font-medium text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
               />
               <select
                 aria-label="Age Unit"
                 value={patient.ageUnit}
                 onChange={(e) => onChangePatient({ ageUnit: e.target.value as AgeUnit })}
-                className="h-9 rounded-r-md border border-slate-300 bg-slate-50 px-1.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none"
+                className="h-8.5 rounded-r-lg border border-slate-200 bg-slate-100/80 px-1.5 text-xs font-semibold text-slate-700 focus:border-cyan-600 focus:outline-none"
               >
                 <option value="Yrs">Yrs</option>
                 <option value="Mos">Mos</option>
@@ -197,23 +89,48 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
             </div>
           </div>
 
-          {/* Sex Segmented Control */}
           <div className="sm:col-span-4">
-            <span className="block text-xs font-medium text-slate-600 mb-1">Sex</span>
-            <div className="grid grid-cols-3 rounded-md bg-slate-100 p-0.5 h-9" role="radiogroup" aria-label="Patient Sex">
-              {(['Male', 'Female', 'Other'] as PatientSex[]).map((sexOption) => {
-                const active = patient.sex === sexOption;
+            <span className="block text-[11px] font-semibold text-slate-600 mb-1 leading-4">Sex</span>
+            <div
+              className={`grid ${femaleOnly ? 'grid-cols-1' : 'grid-cols-3'} gap-0.5 rounded-lg bg-slate-100/90 p-0.5 h-8.5 ring-1 ring-slate-200/70`}
+              role="radiogroup"
+              aria-label="Patient Sex"
+            >
+              {sexOptions.map((sexOption, idx, arr) => {
+                const active = femaleOnly ? true : patient.sex === sexOption;
                 return (
                   <button
                     key={sexOption}
+                    id={active ? 'patient-sex-active' : undefined}
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => onChangePatient({ sex: sexOption })}
-                    className={`rounded text-xs font-semibold transition-colors cursor-pointer ${
+                    onKeyDown={(e) => {
+                      if (!femaleOnly && (e.key === 'ArrowRight' || e.key === 'ArrowDown')) {
+                        e.preventDefault();
+                        const nextSex = arr[(idx + 1) % arr.length];
+                        onChangePatient({ sex: nextSex });
+                        window.requestAnimationFrame(() => {
+                          document.getElementById('patient-sex-active')?.focus();
+                        });
+                      } else if (!femaleOnly && (e.key === 'ArrowLeft' || e.key === 'ArrowUp')) {
+                        e.preventDefault();
+                        const prevSex = arr[(idx - 1 + arr.length) % arr.length];
+                        onChangePatient({ sex: prevSex });
+                        window.requestAnimationFrame(() => {
+                          document.getElementById('patient-sex-active')?.focus();
+                        });
+                      } else if (e.key === 'Tab' && !e.shiftKey && onTabFromSex) {
+                        e.preventDefault();
+                        onTabFromSex();
+                      }
+                    }}
+                    className={`rounded-md text-xs font-semibold transition-all cursor-pointer ${
                       active
-                        ? 'bg-white text-teal-800 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? getActiveSexClass(sexOption)
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     {sexOption}
@@ -223,9 +140,9 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
             </div>
           </div>
 
-          {/* Referred By */}
-          <div className="sm:col-span-4">
-            <label htmlFor="patient-ref" className="block text-xs font-medium text-slate-600 mb-1">
+          {/* Row 2: Referred By + Optional Phone + Scan Date + Ref / ID */}
+          <div className={showPhone ? 'sm:col-span-4' : 'sm:col-span-5'}>
+            <label htmlFor="patient-ref" className="block text-[11px] font-semibold text-slate-500 mb-0.5">
               Referred By
             </label>
             <input
@@ -234,28 +151,28 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
               value={patient.referredBy}
               onChange={(e) => onChangePatient({ referredBy: e.target.value })}
               placeholder="Dr. / Self"
-              className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
             />
           </div>
 
-          {/* Phone */}
-          <div className="sm:col-span-3">
-            <label htmlFor="patient-phone" className="block text-xs font-medium text-slate-600 mb-1">
-              Phone
-            </label>
-            <input
-              id="patient-phone"
-              type="tel"
-              value={patient.phone}
-              onChange={(e) => onChangePatient({ phone: e.target.value })}
-              placeholder="017XX-XXXXXX"
-              className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs font-mono-tabular text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-            />
-          </div>
+          {showPhone && (
+            <div className="sm:col-span-3">
+              <label htmlFor="patient-phone" className="block text-[11px] font-semibold text-slate-500 mb-0.5">
+                Phone
+              </label>
+              <input
+                id="patient-phone"
+                type="tel"
+                value={patient.phone}
+                onChange={(e) => onChangePatient({ phone: e.target.value })}
+                placeholder="017XX-XXXXXX"
+                className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 text-xs font-mono-tabular text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
+              />
+            </div>
+          )}
 
-          {/* Scan Date */}
-          <div className="sm:col-span-3">
-            <label htmlFor="scan-date" className="block text-xs font-medium text-slate-600 mb-1">
+          <div className={showPhone ? 'sm:col-span-3' : 'sm:col-span-4'}>
+            <label htmlFor="scan-date" className="block text-[11px] font-semibold text-slate-500 mb-0.5">
               Scan Date
             </label>
             <input
@@ -263,13 +180,12 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
               type="date"
               value={patient.date}
               onChange={(e) => onChangePatient({ date: e.target.value })}
-              className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2 text-xs font-mono-tabular text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
             />
           </div>
 
-          {/* Patient ID */}
-          <div className="sm:col-span-2">
-            <label htmlFor="patient-id" className="block text-xs font-medium text-slate-600 mb-1">
+          <div className={showPhone ? 'sm:col-span-2' : 'sm:col-span-3'}>
+            <label htmlFor="patient-id" className="block text-[11px] font-semibold text-slate-500 mb-0.5">
               Ref / ID
             </label>
             <input
@@ -277,7 +193,7 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
               type="text"
               value={patient.patientId}
               onChange={(e) => onChangePatient({ patientId: e.target.value })}
-              className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2 text-xs font-mono-tabular text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
             />
           </div>
         </div>

@@ -6,6 +6,7 @@ export interface PvrCalculationResult {
   postVoidMl: number | null;
   voidedMl: number | null;
   residualPercent: number | null;
+  isVolumeMismatch: boolean;
   category: 'none' | 'normal' | 'borderline' | 'significant' | 'marked';
   significanceLabel: string;
   findingLine: string;
@@ -33,6 +34,7 @@ export function calculatePvr(data: KubPvrData): PvrCalculationResult {
       postVoidMl: null,
       voidedMl: null,
       residualPercent: null,
+      isVolumeMismatch: false,
       category: 'none',
       significanceLabel: 'Enter Pre-void & Post-void volumes',
       findingLine: '',
@@ -42,9 +44,13 @@ export function calculatePvr(data: KubPvrData): PvrCalculationResult {
 
   const preVal = hasPre ? Math.round(pre) : null;
   const postVal = hasPost ? Math.round(post) : null;
-  const voidedMl = preVal !== null && postVal !== null ? Math.max(0, preVal - postVal) : null;
+  const isVolumeMismatch = preVal !== null && postVal !== null && postVal > preVal;
+  const voidedMl =
+    !isVolumeMismatch && preVal !== null && postVal !== null
+      ? Math.max(0, preVal - postVal)
+      : null;
   const residualPercent =
-    preVal !== null && preVal > 0 && postVal !== null
+    !isVolumeMismatch && preVal !== null && preVal > 0 && postVal !== null
       ? Math.round((postVal / preVal) * 100)
       : null;
 
@@ -55,6 +61,7 @@ export function calculatePvr(data: KubPvrData): PvrCalculationResult {
       postVoidMl: null,
       voidedMl: null,
       residualPercent: null,
+      isVolumeMismatch: false,
       category: 'normal',
       significanceLabel: 'Awaiting post-void measurement',
       findingLine: `Pre-void bladder volume is approximately ${preVal} ml.`,
@@ -85,7 +92,8 @@ export function calculatePvr(data: KubPvrData): PvrCalculationResult {
   parts.push(`Post-void residual (PVR) volume: ${postVal} ml`);
   if (residualPercent !== null) parts.push(`(${residualPercent}% residual)`);
 
-  const findingLine = `${parts.join('; ')} — ${significanceLabel}.`;
+  const mismatchNote = isVolumeMismatch ? ' (verify pre-void vs post-void values)' : '';
+  const findingLine = `${parts.join('; ')} — ${significanceLabel}${mismatchNote}.`;
 
   return {
     hasValues: true,
@@ -93,6 +101,7 @@ export function calculatePvr(data: KubPvrData): PvrCalculationResult {
     postVoidMl: postVal,
     voidedMl,
     residualPercent,
+    isVolumeMismatch,
     category,
     significanceLabel,
     findingLine,
@@ -268,12 +277,22 @@ export function calculatePregnancyBiometry(
   scanDateIso: string,
   isFirstTrimester: boolean
 ): PregnancyCalculationResult {
-  const msdNum = parseFloat(data.gsdMm);
-  const crlNum = parseFloat(data.crlMm);
-  const bpdNum = parseFloat(data.bpdMm);
-  const hcNum = parseFloat(data.hcMm);
-  const acNum = parseFloat(data.acMm);
-  const flNum = parseFloat(data.flMm);
+  const bioUnit: 'mm' | 'cm' = data.biometryUnit === 'cm' ? 'cm' : 'mm';
+  const scale = bioUnit === 'cm' ? 10 : 1;
+
+  const msdRaw = parseFloat(data.gsdMm);
+  const crlRaw = parseFloat(data.crlMm);
+  const bpdRaw = parseFloat(data.bpdMm);
+  const hcRaw = parseFloat(data.hcMm);
+  const acRaw = parseFloat(data.acMm);
+  const flRaw = parseFloat(data.flMm);
+
+  const msdNum = msdRaw * scale;
+  const crlNum = crlRaw * scale;
+  const bpdNum = bpdRaw * scale;
+  const hcNum = hcRaw * scale;
+  const acNum = acRaw * scale;
+  const flNum = flRaw * scale;
 
   const msdGaDays = msdMmToGaDays(msdNum);
   const crlGaDays = crlMmToGaDays(crlNum);
@@ -298,7 +317,7 @@ export function calculatePregnancyBiometry(
   if (msdGaDays !== null) {
     parameterRows.push({
       label: 'MSD',
-      valueDisplay: `${msdNum} mm`,
+      valueDisplay: `${msdRaw} ${bioUnit}`,
       gaDays: msdGaDays,
       gaFormatted: formatGaDays(msdGaDays),
     });
@@ -306,7 +325,7 @@ export function calculatePregnancyBiometry(
   if (crlGaDays !== null) {
     parameterRows.push({
       label: 'CRL',
-      valueDisplay: `${crlNum} mm`,
+      valueDisplay: `${crlRaw} ${bioUnit}`,
       gaDays: crlGaDays,
       gaFormatted: formatGaDays(crlGaDays),
     });
@@ -314,7 +333,7 @@ export function calculatePregnancyBiometry(
   if (bpdGaDays !== null) {
     parameterRows.push({
       label: 'BPD',
-      valueDisplay: `${bpdNum} mm`,
+      valueDisplay: `${bpdRaw} ${bioUnit}`,
       gaDays: bpdGaDays,
       gaFormatted: formatGaDays(bpdGaDays),
     });
@@ -322,7 +341,7 @@ export function calculatePregnancyBiometry(
   if (hcGaDays !== null) {
     parameterRows.push({
       label: 'HC',
-      valueDisplay: `${hcNum} mm`,
+      valueDisplay: `${hcRaw} ${bioUnit}`,
       gaDays: hcGaDays,
       gaFormatted: formatGaDays(hcGaDays),
     });
@@ -330,7 +349,7 @@ export function calculatePregnancyBiometry(
   if (acGaDays !== null) {
     parameterRows.push({
       label: 'AC',
-      valueDisplay: `${acNum} mm`,
+      valueDisplay: `${acRaw} ${bioUnit}`,
       gaDays: acGaDays,
       gaFormatted: formatGaDays(acGaDays),
     });
@@ -338,7 +357,7 @@ export function calculatePregnancyBiometry(
   if (flGaDays !== null) {
     parameterRows.push({
       label: 'FL',
-      valueDisplay: `${flNum} mm`,
+      valueDisplay: `${flRaw} ${bioUnit}`,
       gaDays: flGaDays,
       gaFormatted: formatGaDays(flGaDays),
     });
@@ -355,12 +374,25 @@ export function calculatePregnancyBiometry(
 
   if (data.eddMode === 'manual') {
     selectedMethodLabel = 'Manual Override';
-    finalGaDays = compositeGaDays ?? crlGaDays ?? msdGaDays ?? lmpGaDays;
+    const manualDiff = data.manualEdd ? diffDaysIso(scanDateIso, data.manualEdd) : null;
+    const eddDerivedGaDays =
+      manualDiff !== null && 280 - manualDiff >= 0 && 280 - manualDiff <= 310
+        ? 280 - manualDiff
+        : null;
+    finalGaDays = eddDerivedGaDays ?? compositeGaDays ?? crlGaDays ?? msdGaDays ?? lmpGaDays;
     finalEddIso = data.manualEdd || eddFromGa(finalGaDays);
   } else if (data.eddMode === 'lmp') {
     selectedMethodLabel = 'LMP Based';
     finalGaDays = lmpGaDays;
     finalEddIso = lmpEddIso;
+  } else if (data.eddMode === 'msd') {
+    selectedMethodLabel = 'Only GS / MSD';
+    finalGaDays = msdGaDays;
+    finalEddIso = eddFromGa(msdGaDays);
+  } else if (data.eddMode === 'crl') {
+    selectedMethodLabel = 'Only CRL (Robinson)';
+    finalGaDays = crlGaDays;
+    finalEddIso = eddFromGa(crlGaDays);
   } else if (data.eddMode === 'bpd') {
     selectedMethodLabel = 'Only BPD (Hadlock)';
     finalGaDays = bpdGaDays;

@@ -7,6 +7,7 @@ import {
   renderOrganEntry,
   generateAutoImpression,
   computeAutoCompactMetrics,
+  mergePresetWithConflicts,
 } from './reportEngine';
 import type { OrganState, PregnancyBiometryData } from '../types/usg';
 
@@ -77,7 +78,7 @@ test('Whole Abdomen dynamically filters Prostate for Male and Uterus/Ovaries for
 });
 
 test('Normal size clause handles blank vs filled optional measurement', () => {
-  assert.equal(formatNormalSizeClause(''), 'Normal in size / within normal range');
+  assert.equal(formatNormalSizeClause(''), 'Normal in size');
   assert.equal(formatNormalSizeClause('13.5 cm'), 'Normal in size (measuring 13.5 cm)');
 });
 
@@ -128,8 +129,78 @@ test('Auto-Impression outputs normal study text when all organs normal, and numb
   assert.equal(abnImp.lines[0], '1. Grade II fatty infiltration of the liver.');
   assert.equal(abnImp.lines[1], '2. Cholelithiasis.');
 
-  // Verify organ rendering embeds measurement cleanly when normal
+  // Verify liver_fatty Grade I-III differentiation + residual normal findings
   const liverOrgan = wholeAbdomen.organs.find((o) => o.id === 'liver')!;
+  const renderedFattyGr1 = renderOrganEntry(
+    wholeAbdomen.id,
+    liverOrgan,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'liver_fatty', values: { grade: 'Grade I', liverSize: 'normal in size' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(renderedFattyGr1.classicText.includes('mild diffuse increase in hepatic echogenicity with normal visualization of the diaphragm and intrahepatic vessel borders'));
+  assert.ok(renderedFattyGr1.classicText.includes('No focal lesion is seen. Intrahepatic biliary radicles and portal vein are normal in caliber.'));
+
+  const renderedFattyLiver = renderOrganEntry(
+    wholeAbdomen.id,
+    liverOrgan,
+    abnormalStates.liver,
+    []
+  );
+  assert.equal(
+    renderedFattyLiver.classicText,
+    'Liver is normal in size and shows moderate diffuse increase in hepatic echogenicity with mildly impaired visualization of intrahepatic vessel walls and the diaphragm. No focal lesion is seen. Intrahepatic biliary radicles and portal vein are normal in caliber.'
+  );
+
+  const renderedFattyGr3 = renderOrganEntry(
+    wholeAbdomen.id,
+    liverOrgan,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'liver_fatty', values: { grade: 'Grade III', liverSize: 'mildly enlarged' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(renderedFattyGr3.classicText.includes('deep acoustic beam attenuation'));
+
+  const gbOrgan = wholeAbdomen.organs.find((o) => o.id === 'gall_bladder')!;
+  const renderedSingleStone = renderOrganEntry(
+    wholeAbdomen.id,
+    gbOrgan,
+    abnormalStates.gall_bladder,
+    []
+  );
+  assert.equal(
+    renderedSingleStone.classicText,
+    'Gallbladder is well distended and shows a single echogenic calculus measuring 14 mm with posterior acoustic shadowing. Gallbladder wall thickness is normal. Common bile duct (CBD) is normal in caliber.'
+  );
+
+  const renderedMultipleStones = renderOrganEntry(
+    wholeAbdomen.id,
+    gbOrgan,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'gb_stone', values: { count: 'multiple', size: '14' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.equal(
+    renderedMultipleStones.classicText,
+    'Gallbladder is well distended and shows multiple echogenic calculi (largest measuring 14 mm) with posterior acoustic shadowing. Gallbladder wall thickness is normal. Common bile duct (CBD) is normal in caliber.'
+  );
+
+  // Verify organ rendering embeds measurement cleanly when normal
   const renderedNormalLiver = renderOrganEntry(
     wholeAbdomen.id,
     liverOrgan,
@@ -140,7 +211,7 @@ test('Auto-Impression outputs normal study text when all organs normal, and numb
 
   const kidneysOrgan = wholeAbdomen.organs.find((o) => o.id === 'kidneys')!;
   const renderedKidneys = renderOrganEntry(wholeAbdomen.id, kidneysOrgan, undefined, []);
-  assert.ok(renderedKidneys.classicText.includes('Both kidneys are normal in size / within normal range'));
+  assert.ok(renderedKidneys.classicText.includes('Both kidneys are normal in size'));
 });
 
 test('Whole Abdomen 2-Tier pathology library supports dynamic placeholders, unit deduplication, and Pancreas gas impression suppression', () => {
@@ -191,7 +262,7 @@ test('Whole Abdomen 2-Tier pathology library supports dynamic placeholders, unit
   );
   assert.equal(
     renderedKidney.classicText,
-    'An echogenic calculus measuring 9 mm with posterior acoustic shadowing is seen in the lower pole of the Left kidney.'
+    'An echogenic calculus measuring 9 mm with posterior acoustic shadowing is seen in the lower pole of the Left kidney. Left kidney shows preserved CMD without hydronephrosis. Right kidney is normal in size, position, and echotexture with preserved CMD and no calculus or hydronephrosis.'
   );
   assert.equal(renderedKidney.impressionItems[0], 'Left renal calculus (9 mm).');
 
@@ -210,7 +281,7 @@ test('Whole Abdomen 2-Tier pathology library supports dynamic placeholders, unit
   );
   assert.equal(
     renderedPancreas.classicText,
-    'Pancreas is partially/completely obscured by overlying bowel gas.'
+    'Pancreas is partially obscured by overlying bowel gas.'
   );
   assert.equal(renderedPancreas.impressionItems.length, 0);
 
@@ -290,7 +361,30 @@ test('Early Pregnancy suppresses live pregnancy summary on Missed Abortion and E
   });
   assert.equal(missedImp.isNormal, false);
   assert.ok(!missedImp.formattedText.includes('Single live'));
-  assert.ok(missedImp.formattedText.includes('Missed abortion / Early embryonic demise (~7 wks 5 days).'));
+  assert.ok(missedImp.formattedText.includes('Missed abortion (early embryonic demise, ~7 wks 5 days).'));
+
+  // Cross-organ alignment: ep_embryo must NOT claim regular cardiac activity when ep_gsac is Missed Abortion
+  const epEmbryo = organs.find((o) => o.id === 'ep_embryo')!;
+  const alignedEmbryo = renderOrganEntry(
+    ep.id,
+    epEmbryo,
+    undefined,
+    [],
+    { ...emptyPreg, crlMm: '14' },
+    {
+      allOrganStates: {
+        ep_gsac: {
+          status: 'abnormal',
+          measurement: '',
+          selectedPresets: [{ presetId: 'ep_missed', values: { size: '14', ga: '7 wks 5 days' } }],
+          customFinding: '',
+          customImpression: '',
+        },
+      },
+    }
+  );
+  assert.ok(alignedEmbryo.classicText.includes('absent fetal cardiac activity'));
+  assert.ok(!alignedEmbryo.classicText.includes('regular cardiac activity'));
 
   const ectopicImp = generateAutoImpression({
     template: ep,
@@ -433,11 +527,11 @@ test('Thyroid & Neck renders ACR TI-RADS nodule, Cervical Lymphadenopathy, and s
   );
   assert.equal(
     renderedNodule.classicText,
-    'A well-defined Hypoechoic Solid nodule measuring 16 x 11 mm is noted in the Right lobe of the thyroid (TR4).'
+    'A well-defined Hypoechoic Solid nodule measuring 16 x 11 mm is noted in the Right lobe of the thyroid (TR4). Rest of the lobe parenchyma is normal in size and homogeneous.'
   );
   assert.equal(
     renderedNodule.impressionItems[0],
-    'Right thyroid nodule (TR4 — correlate clinically / FNAC if indicated).'
+    'Right thyroid nodule (TR4 — correlate clinically; FNAC if indicated).'
   );
 
   // Legacy preset compatibility (th_r_nodule -> th_nodule)
@@ -535,7 +629,7 @@ test('Breast & Axilla updates dynamic side labels and embeds ACR BI-RADS in norm
     scanDate: '2026-05-01',
   });
   assert.equal(abnImp.isNormal, false);
-  assert.ok(abnImp.formattedText.includes('Likely Right breast fibroadenoma (BI-RADS 2/3).'));
+  assert.ok(abnImp.formattedText.includes('Likely Right breast fibroadenoma (BI-RADS 2 or 3).'));
   assert.ok(abnImp.formattedText.includes('ACR Assessment: BI-RADS 3: Probably Benign.'));
 });
 
@@ -647,3 +741,514 @@ test('Soft Tissue / Superficial Swelling dynamically interpolates custom {site} 
   assert.equal(herniaEntry.impressionItems[0], 'Reducible Umbilical Region hernia (defect: 24 mm).');
 });
 
+test('Whole Abdomen with Pregnancy template combines abdominal & obstetric organs and renders normal + abnormal impressions', () => {
+  const wap = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'whole_abdomen_pregnancy')!;
+  assert.ok(wap);
+  assert.equal(wap.kind, 'whole_abdomen_pregnancy');
+  assert.equal(wap.category, 'Obstetrics');
+  assert.equal(wap.organs.length, 11);
+
+  const organs = getVisibleOrgans(wap, 'Female');
+  const normalImp = generateAutoImpression({
+    template: wap,
+    visibleOrgans: organs,
+    organStates: {},
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: { ...emptyPreg, bpdMm: '78', hcMm: '284', acMm: '268', flMm: '60', presentation: 'Cephalic' },
+    scanDate: '2026-05-01',
+  });
+  assert.equal(normalImp.isNormal, true);
+  assert.ok(normalImp.formattedText.startsWith('Normal abdominal sonographic study with single live intrauterine pregnancy'));
+
+  const mixedImp = generateAutoImpression({
+    template: wap,
+    visibleOrgans: organs,
+    organStates: {
+      liver: {
+        status: 'abnormal',
+        measurement: '',
+        selectedPresets: [{ presetId: 'liver_fatty', values: { grade: 'Grade I', liverSize: 'normal in size' } }],
+        customFinding: '',
+        customImpression: '',
+      },
+    },
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: { ...emptyPreg, bpdMm: '78', hcMm: '284', acMm: '268', flMm: '60', presentation: 'Cephalic' },
+    scanDate: '2026-05-01',
+  });
+  assert.equal(mixedImp.isNormal, false);
+  assert.equal(mixedImp.lines.length, 2);
+  assert.ok(mixedImp.lines[0].includes('Single live intrauterine pregnancy'));
+  assert.equal(mixedImp.lines[1], '2. Grade I fatty infiltration of the liver.');
+});
+
+test('Cross-organ alignment synchronizes Thyroid diffuse disease and Scrotum epididymo-orchitis', () => {
+  const thyroid = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'thyroid')!;
+  const thLeft = thyroid.organs.find((o) => o.id === 'th_left')!;
+  const thIsthmus = thyroid.organs.find((o) => o.id === 'th_isthmus')!;
+  const postOpStates: Record<string, OrganState> = {
+    th_right: {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'th_post_thyroidectomy', values: {} }],
+      customFinding: '',
+      customImpression: '',
+    },
+  };
+  const alignedLeft = renderOrganEntry(thyroid.id, thLeft, undefined, [], undefined, {
+    allOrganStates: postOpStates,
+  });
+  const alignedIsthmus = renderOrganEntry(thyroid.id, thIsthmus, undefined, [], undefined, {
+    allOrganStates: postOpStates,
+  });
+  assert.ok(alignedLeft.classicText.includes('post-thyroidectomy status'));
+  assert.ok(alignedIsthmus.classicText.includes('post-thyroidectomy status'));
+
+  const scrotum = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'scrotum')!;
+  const scrEpi = scrotum.organs.find((o) => o.id === 'scr_epididymis')!;
+  const scrSac = scrotum.organs.find((o) => o.id === 'scr_sac')!;
+  const orchStates: Record<string, OrganState> = {
+    scr_testes: {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'scr_epididymo_orchitis', values: { side: 'Right' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+  };
+  const alignedEpi = renderOrganEntry(scrotum.id, scrEpi, undefined, [], undefined, {
+    allOrganStates: orchStates,
+  });
+  const alignedSac = renderOrganEntry(scrotum.id, scrSac, undefined, [], undefined, {
+    allOrganStates: orchStates,
+  });
+  assert.ok(alignedEpi.classicText.includes('Right epididymis is enlarged'));
+  assert.ok(alignedSac.classicText.includes('Scrotal wall thickening'));
+});
+
+test('mergePresetWithConflicts blocks mutually exclusive pathologies and handles sideExclusive rules', () => {
+  const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
+  const ppLiquor = pp.organs.find((o) => o.id === 'pp_liquor')!;
+  const ppFetus = pp.organs.find((o) => o.id === 'pp_fetus')!;
+
+  // Oligohydramnios vs Polyhydramnios cannot coexist
+  const afterOligo = mergePresetWithConflicts(
+    [],
+    { presetId: 'pp_oligo', values: { afi: '4.0', sdp: '1.5' } },
+    ppLiquor.presets
+  );
+  const afterPoly = mergePresetWithConflicts(
+    afterOligo,
+    { presetId: 'pp_poly', values: { afi: '26.0', sdp: '9.0' } },
+    ppLiquor.presets
+  );
+  assert.deepEqual(
+    afterPoly.map((p) => p.presetId),
+    ['pp_poly']
+  );
+
+  // IUGR vs Macrosomia cannot coexist
+  const afterIugr = mergePresetWithConflicts(
+    [],
+    { presetId: 'pp_iugr', values: { efw: '1400', ga: '32 wks 0 days' } },
+    ppFetus.presets
+  );
+  const afterMacrosomia = mergePresetWithConflicts(
+    afterIugr,
+    { presetId: 'pp_macrosomia', values: { efw: '4200' } },
+    ppFetus.presets
+  );
+  assert.deepEqual(
+    afterMacrosomia.map((p) => p.presetId),
+    ['pp_macrosomia']
+  );
+
+  // Whole Abdomen Foley vs Cystitis & Kidneys side-exclusive HDN vs HUN
+  const wholeAbd = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'whole_abdomen')!;
+  const ub = wholeAbd.organs.find((o) => o.id === 'urinary_bladder')!;
+  const afterCystitis = mergePresetWithConflicts(
+    [],
+    { presetId: 'ub_cystitis', values: { wall: '5' } },
+    ub.presets
+  );
+  const afterFoley = mergePresetWithConflicts(
+    afterCystitis,
+    { presetId: 'ub_foley', values: {} },
+    ub.presets
+  );
+  assert.deepEqual(
+    afterFoley.map((p) => p.presetId),
+    ['ub_foley']
+  );
+
+  const kidneys = wholeAbd.organs.find((o) => o.id === 'kidneys')!;
+  const rightHdn = mergePresetWithConflicts(
+    [],
+    { presetId: 'kid_hdn', values: { side: 'Right', grade: 'Mild' } },
+    kidneys.presets
+  );
+  // Contralateral Left HUN is compatible with Right HDN
+  const rightHdnPlusLeftHun = mergePresetWithConflicts(
+    rightHdn,
+    { presetId: 'kid_hun', values: { side: 'Left', grade: 'Moderate', size: '8' } },
+    kidneys.presets
+  );
+  assert.equal(rightHdnPlusLeftHun.length, 2);
+  // Ipsilateral Right HUN replaces Right HDN
+  const replacedByRightHun = mergePresetWithConflicts(
+    rightHdn,
+    { presetId: 'kid_hun', values: { side: 'Right', grade: 'Moderate', size: '8' } },
+    kidneys.presets
+  );
+  assert.deepEqual(
+    replacedByRightHun.map((p) => p.presetId),
+    ['kid_hun']
+  );
+
+  // Thyroid post-thyroidectomy replaces focal nodule
+  const thyroid = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'thyroid')!;
+  const thRight = thyroid.organs.find((o) => o.id === 'th_right')!;
+  const afterNodule = mergePresetWithConflicts(
+    [],
+    { presetId: 'th_nodule', values: { side: 'Right', size: '12', tirads: 'TR3' } },
+    thRight.presets
+  );
+  const afterPostOp = mergePresetWithConflicts(
+    afterNodule,
+    { presetId: 'th_post_thyroidectomy', values: {} },
+    thRight.presets
+  );
+  assert.deepEqual(
+    afterPostOp.map((p) => p.presetId),
+    ['th_post_thyroidectomy']
+  );
+
+  // Scrotum sideExclusive: Right Epididymo-orchitis + Left Torsion allowed; Bilateral replaces
+  const scrotum = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'scrotum')!;
+  const scrTestes = scrotum.organs.find((o) => o.id === 'scr_testes')!;
+  const rightOrch = mergePresetWithConflicts(
+    [],
+    { presetId: 'scr_epididymo_orchitis', values: { side: 'Right' } },
+    scrTestes.presets
+  );
+  const rightOrchLeftTorsion = mergePresetWithConflicts(
+    rightOrch,
+    { presetId: 'scr_torsion', values: { side: 'Left', flow: 'absent' } },
+    scrTestes.presets
+  );
+  assert.equal(rightOrchLeftTorsion.length, 2);
+  const sameSideTorsion = mergePresetWithConflicts(
+    rightOrch,
+    { presetId: 'scr_torsion', values: { side: 'Right', flow: 'absent' } },
+    scrTestes.presets
+  );
+  assert.deepEqual(
+    sameSideTorsion.map((p) => p.presetId),
+    ['scr_torsion']
+  );
+});
+
+test('Excluded organs are skipped in generateAutoImpression and omitCervixLength hides cervical measurement', () => {
+  const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
+  const organs = getVisibleOrgans(pp, 'Female');
+  const cervix = organs.find((o) => o.id === 'pp_cervix')!;
+
+  const omittedCxEntry = renderOrganEntry(
+    pp.id,
+    cervix,
+    undefined,
+    [],
+    { ...emptyPreg, cervixLengthCm: '3.6', omitCervixLength: true }
+  );
+  assert.equal(
+    omittedCxEntry.classicText,
+    'Internal cervical os is closed. No gross adnexal mass detected.'
+  );
+  assert.ok(!omittedCxEntry.classicText.includes('3.6'));
+
+  // Excluded pp_anatomy marked abnormal does not leak into Auto-Impression
+  const impWithExcluded = generateAutoImpression({
+    template: pp,
+    visibleOrgans: organs,
+    organStates: {
+      pp_anatomy: {
+        status: 'abnormal',
+        excluded: true,
+        measurement: '',
+        selectedPresets: [{ presetId: 'pp_gross_anomaly', values: { anomaly: 'hydrocephalus' } }],
+        customFinding: '',
+        customImpression: '',
+      },
+    },
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: { ...emptyPreg, bpdMm: '78', hcMm: '284', acMm: '268', flMm: '60' },
+    scanDate: '2026-05-01',
+  });
+  assert.equal(impWithExcluded.isNormal, true);
+  assert.ok(!impWithExcluded.formattedText.includes('hydrocephalus'));
+});
+
+test('Blank optional measurement fields omit measurement clauses cleanly without fake demo values', () => {
+  const wa = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'whole_abdomen')!;
+  const ub = wa.organs.find((o) => o.id === 'urinary_bladder')!;
+  const gb = wa.organs.find((o) => o.id === 'gall_bladder')!;
+  const pros = wa.organs.find((o) => o.id === 'prostate')!;
+
+  const cystitisBlank = renderOrganEntry(
+    wa.id,
+    ub,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'ub_cystitis', values: { wall: '' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(!cystitisBlank.classicText.includes('5.5'));
+  assert.ok(!cystitisBlank.classicText.includes('—'));
+  assert.ok(cystitisBlank.classicText.includes('diffusely thickened'));
+
+  const gbStoneBlank = renderOrganEntry(
+    wa.id,
+    gb,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'gb_stone', values: { count: 'single', size: '' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(!gbStoneBlank.classicText.includes('measuring'));
+  assert.ok(!gbStoneBlank.classicText.includes('—'));
+  assert.ok(gbStoneBlank.classicText.includes('single echogenic calculus with posterior acoustic shadowing'));
+
+  const bphBlank = renderOrganEntry(
+    wa.id,
+    pros,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'pros_prostatomegaly', values: { size: '', vol: '', grade: 'Grade I' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(!bphBlank.classicText.includes('measuring'));
+  assert.ok(!bphBlank.classicText.includes('approx.'));
+  assert.ok(!bphBlank.classicText.includes('—'));
+
+  const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
+  const ppPlacenta = pp.organs.find((o) => o.id === 'pp_placenta')!;
+  const previaBlank = renderOrganEntry(
+    pp.id,
+    ppPlacenta,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'pp_previa', values: { type: 'low-lying', site: 'anterior', distance: '' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(!previaBlank.classicText.includes('—'));
+  assert.ok(previaBlank.classicText.includes('near the internal cervical os'));
+
+  const ep = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'early_pregnancy')!;
+  const epGsac = ep.organs.find((o) => o.id === 'ep_gsac')!;
+  const missedBlank = renderOrganEntry(
+    ep.id,
+    epGsac,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'ep_missed', values: { size: '', ga: '' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(!missedBlank.classicText.includes('—'));
+  assert.ok(!missedBlank.impressionItems[0].includes('—'));
+
+  const breast = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'breast')!;
+  const brParen = breast.organs.find((o) => o.id === 'br_parenchyma')!;
+  const fibroBlank = renderOrganEntry(
+    breast.id,
+    brParen,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'br_fibroadenoma', values: { side: 'Right', clock: '', size: '' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(!fibroBlank.classicText.includes('—'));
+  assert.ok(!fibroBlank.classicText.includes("o'clock"));
+  assert.ok(!fibroBlank.classicText.includes('measuring'));
+
+  const soft = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'soft_tissue')!;
+  const stFindings = soft.organs.find((o) => o.id === 'st_findings')!;
+  const lipomaBlank = renderOrganEntry(
+    soft.id,
+    stFindings,
+    {
+      status: 'abnormal',
+      measurement: '',
+      selectedPresets: [{ presetId: 'st_lipoma', values: { size: '', site: 'Upper Back' } }],
+      customFinding: '',
+      customImpression: '',
+    },
+    [],
+    undefined,
+    { softTissue: { site: 'Upper Back' } }
+  );
+  assert.ok(!lipomaBlank.classicText.includes('—'));
+  assert.ok(!lipomaBlank.classicText.includes('measuring'));
+});
+
+test('Paired bilateral organs format R and L normal measurements cleanly', () => {
+  const wa = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'whole_abdomen')!;
+  const kidneys = wa.organs.find((o) => o.id === 'kidneys')!;
+  const ovaries = wa.organs.find((o) => o.id === 'ovaries_adnexa')!;
+
+  const bothKidneys = renderOrganEntry(
+    wa.id,
+    kidneys,
+    {
+      status: 'normal',
+      measurement: '',
+      rightMeasurement: '10.2 x 4.4 cm',
+      leftMeasurement: '10.5 x 4.6 cm',
+      selectedPresets: [],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(bothKidneys.classicText.includes('Right: 10.2 x 4.4 cm, Left: 10.5 x 4.6 cm'));
+
+  const rightOnlyOvaries = renderOrganEntry(
+    wa.id,
+    ovaries,
+    {
+      status: 'normal',
+      measurement: '',
+      rightMeasurement: '3.2 x 2.1 cm',
+      leftMeasurement: '',
+      selectedPresets: [],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(rightOnlyOvaries.classicText.includes('Right: 3.2 x 2.1 cm'));
+  assert.ok(!rightOnlyOvaries.classicText.includes('Left:'));
+
+  const scrotum = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'scrotum')!;
+  const testes = scrotum.organs.find((o) => o.id === 'scr_testes')!;
+  const bothTestes = renderOrganEntry(
+    scrotum.id,
+    testes,
+    {
+      status: 'normal',
+      measurement: '',
+      rightMeasurement: '4.1 x 2.5 cm',
+      leftMeasurement: '4.0 x 2.4 cm',
+      selectedPresets: [],
+      customFinding: '',
+      customImpression: '',
+    },
+    []
+  );
+  assert.ok(bothTestes.classicText.includes('Right: 4.1 x 2.5 cm, Left: 4.0 x 2.4 cm'));
+});
+
+test('Pregnancy Profile and Early Pregnancy respect selectable biometryUnit, liquorUnit, and cervixUnit', () => {
+  const ep = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'early_pregnancy')!;
+  const epGsac = ep.organs.find((o) => o.id === 'ep_gsac')!;
+  const epEmbryo = ep.organs.find((o) => o.id === 'ep_embryo')!;
+
+  const epPreg: PregnancyBiometryData = {
+    ...emptyPreg,
+    gsdMm: '2.4',
+    crlMm: '2.3',
+    biometryUnit: 'cm',
+  };
+  const gsacCm = renderOrganEntry(ep.id, epGsac, undefined, [], epPreg);
+  const embryoCm = renderOrganEntry(ep.id, epEmbryo, undefined, [], epPreg);
+  assert.ok(gsacCm.classicText.includes('2.4 cm'));
+  assert.ok(embryoCm.classicText.includes('2.3 cm'));
+
+  const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
+  const ppLiquor = pp.organs.find((o) => o.id === 'pp_liquor')!;
+  const ppCervix = pp.organs.find((o) => o.id === 'pp_cervix')!;
+
+  const mmPreg: PregnancyBiometryData = {
+    ...emptyPreg,
+    afiCm: '125',
+    liquorUnit: 'mm',
+    cervixLengthCm: '35',
+    cervixUnit: 'mm',
+  };
+  const liquorMm = renderOrganEntry(pp.id, ppLiquor, undefined, [], mmPreg);
+  const cervixMm = renderOrganEntry(pp.id, ppCervix, undefined, [], mmPreg);
+  assert.ok(liquorMm.classicText.includes('125 mm'));
+  assert.ok(cervixMm.classicText.includes('35 mm'));
+});
+
+test('Early Pregnancy, Single, and Twin findings dynamically reflect Regular / Irregular FHR rhythm', () => {
+  const ep = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'early_pregnancy')!;
+  const epEmbryo = ep.organs.find((o) => o.id === 'ep_embryo')!;
+
+  const epIrreg = renderOrganEntry(ep.id, epEmbryo, undefined, [], {
+    ...emptyPreg,
+    crlMm: '22',
+    fhrBpm: '118',
+    fhrRhythm: 'Irregular',
+  });
+  assert.ok(epIrreg.classicText.includes('irregular cardiac activity (FHR: 118 bpm)'));
+  assert.ok(epIrreg.compactBullets[0].includes('irregular cardiac activity (FHR: 118 bpm)'));
+
+  const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
+  const ppFetus = pp.organs.find((o) => o.id === 'pp_fetus')!;
+
+  const ppDefaultReg = renderOrganEntry(pp.id, ppFetus, undefined, [], {
+    ...emptyPreg,
+    fhrBpm: '146',
+  });
+  assert.ok(ppDefaultReg.classicText.includes('regular cardiac pulsation (146 bpm)'));
+  assert.ok(ppDefaultReg.compactBullets[0].includes('FHR 146 bpm (regular)'));
+
+  const ppIrreg = renderOrganEntry(pp.id, ppFetus, undefined, [], {
+    ...emptyPreg,
+    fhrBpm: '154',
+    fhrRhythm: 'Irregular',
+  });
+  assert.ok(ppIrreg.classicText.includes('irregular cardiac pulsation (154 bpm)'));
+  assert.ok(ppIrreg.compactBullets[0].includes('FHR 154 bpm (irregular)'));
+
+  const twinMixed = renderOrganEntry(pp.id, ppFetus, undefined, [], {
+    ...emptyPreg,
+    isTwin: true,
+    fhrBpm: '144',
+    fhrRhythm: 'Regular',
+    twinB: {
+      ...emptyPreg.twinB,
+      fhrBpm: '132',
+      fhrRhythm: 'Irregular',
+    },
+  });
+  assert.ok(twinMixed.classicText.includes('showing cardiac pulsation (Twin A: 144 bpm, regular; Twin B: 132 bpm, irregular)'));
+  assert.ok(twinMixed.compactBullets[0].includes('FHR Twin A 144 bpm, regular, Twin B 132 bpm, irregular'));
+});

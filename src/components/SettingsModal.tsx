@@ -18,6 +18,7 @@ import type {
   ScanTemplate,
 } from '../types/usg';
 import { generateId } from '../utils/storage';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -58,6 +59,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [tab, setTab] = useState<SettingsTab>('profiles');
   const [importStatus, setImportStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: 'preset' | 'template';
+    id: string;
+    label: string;
+  } | null>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -375,15 +381,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     </div>
 
-                    {settings.chambers.map((chamber) => (
-                      <div key={chamber.id} className="rounded-lg border border-slate-200 p-3.5 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-slate-800">{chamber.name}</span>
+                    {settings.chambers.map((chamber) => {
+                      const isActiveChamber = settings.defaultChamberId === chamber.id;
+                      return (
+                      <div
+                        key={chamber.id}
+                        className={`rounded-lg border p-3.5 space-y-2.5 ${
+                          isActiveChamber
+                            ? 'border-teal-600/60 bg-teal-50/20'
+                            : 'border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-xs font-bold text-slate-800 truncate">{chamber.name}</span>
+                            {isActiveChamber ? (
+                              <span className="rounded bg-teal-700 px-1.5 py-0.5 text-[10px] font-semibold text-white whitespace-nowrap shrink-0">
+                                Active Header
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateSettings({
+                                    ...settings,
+                                    defaultChamberId: chamber.id,
+                                  })
+                                }
+                                className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-teal-600 hover:text-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                Set Active
+                              </button>
+                            )}
+                          </div>
                           {settings.chambers.length > 1 && (
                             <button
                               type="button"
                               onClick={() => removeChamber(chamber.id)}
-                              className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline cursor-pointer"
+                              className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline shrink-0 cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
                               Remove
@@ -421,7 +456,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           />
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -784,6 +820,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="h-4 w-4 accent-teal-700"
                   />
                 </label>
+                <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                  <span>Show Phone Field in Form &amp; Header</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.showPhoneField)}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        showPhoneField: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 accent-teal-700"
+                  />
+                </label>
+                <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                  <span>Show Individual Parameter GA / Dating next to BPD, HC, AC, FL, CRL in Pregnancy Report</span>
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-per-parameter-edd"
+                    checked={Boolean(settings.showPerParameterEdd)}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        showPerParameterEdd: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 accent-teal-700"
+                  />
+                </label>
               </div>
             </div>
           )}
@@ -808,7 +873,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onDeleteCustomPreset(cp.id)}
+                          onClick={() =>
+                            setPendingDelete({
+                              kind: 'preset',
+                              id: cp.id,
+                              label: cp.label,
+                            })
+                          }
                           className="text-red-600 hover:underline shrink-0 cursor-pointer"
                         >
                           Delete
@@ -837,7 +908,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onDeleteCustomTemplate(tpl.id)}
+                          onClick={() =>
+                            setPendingDelete({
+                              kind: 'template',
+                              id: tpl.id,
+                              label: tpl.name,
+                            })
+                          }
                           className="text-red-600 hover:underline shrink-0 cursor-pointer"
                         >
                           Delete
@@ -912,6 +989,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === 'template'
+            ? 'Delete Custom Template?'
+            : 'Delete Custom Preset?'
+        }
+        message={`Are you sure you want to delete "${pendingDelete?.label || ''}"? This action cannot be undone.`}
+        confirmLabel="Yes, Delete"
+        cancelLabel="No, Keep"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDelete) {
+            if (pendingDelete.kind === 'preset') {
+              onDeleteCustomPreset(pendingDelete.id);
+            } else {
+              onDeleteCustomTemplate(pendingDelete.id);
+            }
+            setPendingDelete(null);
+          }
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 };

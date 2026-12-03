@@ -86,6 +86,13 @@ test('PVR calculator classifies insignificant, borderline, significant, and mark
   assert.equal(marked.category, 'marked');
   assert.equal(marked.residualPercent, 50);
   assert.ok(marked.impressionLine?.includes('Markedly elevated'));
+
+  const mismatch = calculatePvr({ preVoidMl: '120', postVoidMl: '180' });
+  assert.equal(mismatch.isVolumeMismatch, true);
+  assert.equal(mismatch.voidedMl, null);
+  assert.equal(mismatch.residualPercent, null);
+  assert.ok(mismatch.findingLine.includes('verify pre-void vs post-void values'));
+  assert.ok(!mismatch.findingLine.includes('% residual'));
 });
 
 test('1st Trimester CRL and MSD auto-guideline calculate accurate GA and EDD', () => {
@@ -189,3 +196,59 @@ test('formatGaDays and Hadlock EFW return clinically sensible values', () => {
   const efw = calculateHadlockEfw(85, 310, 300, 66);
   assert.ok(efw !== null && efw > 2100 && efw < 2900);
 });
+
+test('1st trimester supports Only GS / MSD and Only CRL EDD modes and biometryUnit cm conversion', () => {
+  const msdMode = calculatePregnancyBiometry(
+    basePregnancy({ gsdMm: '14', crlMm: '23', eddMode: 'msd' }),
+    '2026-05-01',
+    true
+  );
+  assert.equal(msdMode.selectedMethodLabel, 'Only GS / MSD');
+  assert.equal(msdMode.finalGaDays, msdMmToGaDays(14));
+
+  const crlMode = calculatePregnancyBiometry(
+    basePregnancy({ gsdMm: '14', crlMm: '23', eddMode: 'crl' }),
+    '2026-05-01',
+    true
+  );
+  assert.equal(crlMode.selectedMethodLabel, 'Only CRL (Robinson)');
+  assert.equal(crlMode.finalGaDays, crlMmToGaDays(23));
+
+  const earlyCm = calculatePregnancyBiometry(
+    basePregnancy({ gsdMm: '1.4', crlMm: '2.3', biometryUnit: 'cm', eddMode: 'auto' }),
+    '2026-05-01',
+    true
+  );
+  assert.equal(earlyCm.finalGaDays, crlMmToGaDays(23));
+  assert.equal(earlyCm.msdGaDays, msdMmToGaDays(14));
+  assert.equal(earlyCm.parameterRows[0].valueDisplay, '1.4 cm');
+  assert.equal(earlyCm.parameterRows[1].valueDisplay, '2.3 cm');
+
+  const secondTrimesterMm = calculatePregnancyBiometry(
+    basePregnancy({ bpdMm: '76', hcMm: '275', acMm: '258', flMm: '58', biometryUnit: 'mm' }),
+    '2026-05-01',
+    false
+  );
+  const secondTrimesterCm = calculatePregnancyBiometry(
+    basePregnancy({ bpdMm: '7.6', hcMm: '27.5', acMm: '25.8', flMm: '5.8', biometryUnit: 'cm' }),
+    '2026-05-01',
+    false
+  );
+  assert.equal(secondTrimesterCm.finalGaDays, secondTrimesterMm.finalGaDays);
+  assert.equal(secondTrimesterCm.efwGrams, secondTrimesterMm.efwGrams);
+  assert.equal(secondTrimesterCm.parameterRows[0].valueDisplay, '7.6 cm');
+});
+
+test('Manual EDD mode auto-derives GA from manualEdd when manualGa is empty', () => {
+  // Scan date 2026-05-01, EDD 2026-07-10 -> 70 days remaining -> 280 - 70 = 210 days = 30 wks 0 days
+  const derived = calculatePregnancyBiometry(
+    basePregnancy({ eddMode: 'manual', manualEdd: '2026-07-10', manualGa: '' }),
+    '2026-05-01',
+    false
+  );
+  assert.equal(derived.selectedMethodLabel, 'Manual Override');
+  assert.equal(derived.finalEddIso, '2026-07-10');
+  assert.equal(derived.finalGaDays, 210);
+  assert.equal(derived.finalGaFormatted, '30 wks 0 days');
+});
+

@@ -5,6 +5,7 @@ import type {
   ChamberHeader,
   DoctorProfile,
   ReportDraftState,
+  ReportFormat,
   ScanTemplate,
 } from '../types/usg';
 import {
@@ -28,12 +29,19 @@ interface A4PrintPreviewProps {
   settings: AppSettings;
   activeDoctor: DoctorProfile;
   activeHeader: ChamberHeader;
+  onFormatChange: (fmt: ReportFormat) => void;
   onToggleFitToOnePage: () => void;
 }
 
 const A4_WIDTH_PX = 794; // 210mm @ 96dpi
 const A4_HEIGHT_PX = 1123; // 297mm @ 96dpi
 const MM_TO_PX = 3.7795275591;
+
+const FORMAT_OPTIONS: Array<{ value: ReportFormat; label: string }> = [
+  { value: 'bd_classic', label: 'BD Classic' },
+  { value: 'rsna_structured', label: 'RSNA' },
+  { value: 'compact_bullet', label: 'Compact' },
+];
 
 export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
   draft,
@@ -43,6 +51,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
   settings,
   activeDoctor,
   activeHeader,
+  onFormatChange,
   onToggleFitToOnePage,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -86,6 +95,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
     settings.print.padBottomMarginMm,
     settings.print.fitToOnePage,
     settings.print.autoCompact,
+    settings.showPerParameterEdd,
   ]);
 
   // Estimate available vertical space inside 297mm A4 sheet
@@ -122,25 +132,57 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
     [template.kind, draft.kubPvr]
   );
 
+  const isSecondThirdObs =
+    template.kind === 'pregnancy_profile' || template.kind === 'whole_abdomen_pregnancy';
+
   const pregResult = useMemo(
     () =>
-      template.kind === 'early_pregnancy' || template.kind === 'pregnancy_profile'
+      template.kind === 'early_pregnancy' || isSecondThirdObs
         ? calculatePregnancyBiometry(
             draft.pregnancy,
             draft.patient.date,
             template.kind === 'early_pregnancy'
           )
         : null,
-    [template.kind, draft.pregnancy, draft.patient.date]
+    [template.kind, isSecondThirdObs, draft.pregnancy, draft.patient.date]
   );
 
   const twinResult = useMemo(
     () =>
-      template.kind === 'pregnancy_profile' && draft.pregnancy.isTwin
+      isSecondThirdObs && draft.pregnancy.isTwin
         ? calculateTwinBiometry(draft.pregnancy, draft.patient.date)
         : null,
-    [template.kind, draft.pregnancy, draft.patient.date]
+    [isSecondThirdObs, draft.pregnancy, draft.patient.date]
   );
+
+  const isCardiacAbsent = useMemo(() => {
+    if (draft.pregnancy.cardiacActivity === 'Absent') return true;
+    const ppFetus = draft.organs.pp_fetus;
+    if (
+      ppFetus?.status === 'abnormal' &&
+      ppFetus.selectedPresets.some((p) => p.presetId === 'pp_iud')
+    ) {
+      return true;
+    }
+    const epGsac = draft.organs.ep_gsac;
+    if (
+      epGsac?.status === 'abnormal' &&
+      epGsac.selectedPresets.some((p) =>
+        [
+          'ep_missed',
+          'ep_blighted',
+          'ep_rpoc',
+          'ep_complete_abortion',
+          'ep_ectopic',
+          'ep_molar',
+          'ep_pul',
+        ].includes(p.presetId)
+      )
+    ) {
+      return true;
+    }
+    return false;
+  }, [draft.pregnancy.cardiacActivity, draft.organs.pp_fetus, draft.organs.ep_gsac]);
 
   const postpartumSummary = useMemo(() => {
     if (template.kind !== 'postpartum') return null;
@@ -166,46 +208,82 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
     return items;
   }, [draft.adviceList, draft.customAdvice]);
 
-  const formatLabel =
-    draft.format === 'bd_classic'
-      ? 'BD Classic'
-      : draft.format === 'rsna_structured'
-        ? 'RSNA Structured'
-        : 'Compact Bullet';
-
   const impressionLines = impressionText
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
 
+  const isPvrAbnormal = Boolean(
+    pvrResult &&
+      pvrResult.hasValues &&
+      pvrResult.category !== 'none' &&
+      pvrResult.category !== 'normal'
+  );
+
+  const hasAbnormalFindings =
+    renderedOrgans.some((entry) => entry.isAbnormal) || isPvrAbnormal;
+
+  const showPhone = Boolean(settings.showPhoneField);
+  const showParamEdd = Boolean(settings.showPerParameterEdd);
+  const hasLmp = Boolean(draft.pregnancy.lmp?.trim());
+  const bioUnit = draft.pregnancy.biometryUnit === 'cm' ? 'cm' : 'mm';
+  const liqUnit = draft.pregnancy.liquorUnit === 'mm' ? 'mm' : 'cm';
+  const cxUnit = draft.pregnancy.cervixUnit === 'mm' ? 'mm' : 'cm';
+  const cxVal = draft.pregnancy.cervixLengthCm?.trim() || draft.pregnancy.cervixLengthMm?.trim() || '';
+
   return (
-    <div className="print-pane flex h-full flex-col bg-slate-200/80">
-      {/* Preview Toolbar (screen only) */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-300/80 bg-slate-100 px-3.5 py-2 text-xs">
-        <div className="flex items-center gap-2 text-slate-600">
-          <span className="font-semibold text-slate-900">A4 Print Preview</span>
-          <span aria-hidden="true">·</span>
-          <span>{formatLabel}</span>
-          <span aria-hidden="true">·</span>
-          <span>{isPadMode ? `Pad (${settings.print.padTopMarginMm}mm top)` : 'Blank A4'}</span>
+    <div className="print-pane flex h-full flex-col bg-gradient-to-br from-slate-800 via-slate-900 to-teal-950">
+      {/* Frosted Dark Preview Toolbar (screen only) */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-slate-900/75 px-3.5 py-2 text-xs text-slate-200 backdrop-blur-md">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {/* Frosted Dark Segmented Report Format Switcher */}
+          <div
+            className="inline-flex items-center rounded-lg bg-white/10 p-0.5 ring-1 ring-white/15 shrink-0"
+            role="radiogroup"
+            aria-label="Report Print Format"
+          >
+            {FORMAT_OPTIONS.map((opt) => {
+              const active = draft.format === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onFormatChange(opt.value)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-r from-teal-500 to-cyan-500 text-white shadow-sm'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="hidden xl:inline text-[11px] font-medium text-cyan-200/80 whitespace-nowrap">
+            {isPadMode ? `Pad · ${settings.print.padTopMarginMm}mm` : 'Blank A4'}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Overflow Warning or Fit Status */}
           {compactMetrics.isOverflowing ? (
             <span
               data-testid="a4-overflow-warning"
-              className="inline-flex items-center gap-1 font-semibold text-red-700"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-300 whitespace-nowrap"
             >
-              <AlertTriangle className="h-3.5 w-3.5" />
-              Exceeds 1 A4 Page (+{compactMetrics.overflowPx}px)
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              Exceeds 1 Page (+{compactMetrics.overflowPx}px)
             </span>
           ) : (
             <span
               data-testid="a4-fit-status"
-              className="inline-flex items-center gap-1 font-medium text-teal-800 font-mono-tabular"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 font-mono-tabular whitespace-nowrap"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
               1 Page Fit ({compactMetrics.fontSizePt}pt)
             </span>
           )}
@@ -215,22 +293,22 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
             type="button"
             aria-pressed={settings.print.fitToOnePage}
             onClick={onToggleFitToOnePage}
-            className={`inline-flex h-6 items-center gap-1 rounded border px-2 text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               settings.print.fitToOnePage
-                ? 'border-teal-700 bg-teal-700 text-white'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-200 shadow-xs'
+                : 'border-white/15 bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white'
             }`}
           >
-            <Minimize2 className="h-3 w-3" />
-            Fit to 1 Page
+            <Minimize2 className="h-3 w-3 shrink-0" />
+            1 Page Fit
           </button>
         </div>
       </div>
 
-      {/* Scrollable Desk Viewport containing scaled A4 Paper */}
+      {/* Scrollable Dark Light-Box Desk Viewport containing scaled crisp white A4 Paper */}
       <div
         ref={viewportRef}
-        className="print-viewport clinical-scroll flex-1 overflow-y-auto overflow-x-hidden p-3.5 flex justify-center items-start"
+        className="print-viewport dark-scroll flex-1 overflow-y-auto overflow-x-hidden p-4 flex justify-center items-start"
       >
         <div
           className="a4-scale-wrapper shrink-0"
@@ -242,7 +320,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
           <article
             data-testid="a4-print-sheet"
             aria-label="A4 Ultrasound Report Preview"
-            className="a4-sheet shadow-md border border-slate-300/90 flex flex-col justify-between bg-white text-slate-950"
+            className="a4-sheet shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] ring-1 ring-white/20 print:shadow-none print:ring-0 flex flex-col justify-between bg-white text-slate-950"
             style={
               {
                 '--preview-scale': scale,
@@ -325,18 +403,20 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                       </span>
                     </div>
 
-                    <div className="col-span-6 flex gap-1.5">
+                    <div className={`${showPhone ? 'col-span-6' : 'col-span-9'} flex gap-1.5`}>
                       <span className="font-semibold text-slate-700 shrink-0">Referred By:</span>
                       <span className="text-slate-900 truncate">
                         {draft.patient.referredBy.trim() || 'Self'}
                       </span>
                     </div>
-                    <div className="col-span-3 flex gap-1.5">
-                      <span className="font-semibold text-slate-700 shrink-0">Phone:</span>
-                      <span className="font-mono-tabular text-slate-900 truncate">
-                        {draft.patient.phone.trim() || '—'}
-                      </span>
-                    </div>
+                    {showPhone && (
+                      <div className="col-span-3 flex gap-1.5">
+                        <span className="font-semibold text-slate-700 shrink-0">Phone:</span>
+                        <span className="font-mono-tabular text-slate-900 truncate">
+                          {draft.patient.phone.trim() || '—'}
+                        </span>
+                      </div>
+                    )}
                     <div className="col-span-3 flex gap-1.5 justify-end">
                       <span className="font-semibold text-slate-700 shrink-0">ID:</span>
                       <span className="font-mono-tabular text-slate-900">
@@ -420,27 +500,29 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                     data-testid="a4-twin-biometry"
                     className="mb-2 rounded border border-slate-300 bg-slate-50/70 px-2.5 py-1.5 text-[8.2pt]"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1 mb-1 border-b border-slate-200">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-200">
                       <span>
-                        <strong className="text-slate-700">Gestation:</strong>{' '}
-                        <strong className="text-slate-950">
+                        <span className="text-[10pt] font-semibold text-slate-700">Gestation: </span>
+                        <span className="text-[10pt] font-bold text-slate-950">
                           Twin ({draft.pregnancy.twinChorionicity || 'DCDA'})
-                        </strong>
-                      </span>
-                      <span>
-                        <strong className="text-slate-700">LMP:</strong>{' '}
-                        <span className="font-mono-tabular">
-                          {draft.pregnancy.lmp ? formatDisplayDate(draft.pregnancy.lmp) : 'Not known'}
                         </span>
                       </span>
+                      {hasLmp && (
+                        <span>
+                          <span className="text-[10pt] font-semibold text-slate-700">LMP: </span>
+                          <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
+                            {formatDisplayDate(draft.pregnancy.lmp)}
+                          </span>
+                        </span>
+                      )}
                       <span>
-                        <strong className="text-slate-700">EDD:</strong>{' '}
-                        <strong className="font-mono-tabular text-slate-950">
+                        <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
+                        <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
                           {twinResult.twinA.finalEddDisplay}
-                        </strong>
+                        </span>
                       </span>
                     </div>
-                    <table className="w-full border-collapse text-left font-mono-tabular text-[8pt]">
+                    <table className="w-full border-collapse text-left font-mono-tabular text-[9pt]">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-700 font-sans">
                           <th className="py-0.5 pr-2 font-semibold w-1/4">Parameter</th>
@@ -453,35 +535,41 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           <td className="py-0.5 pr-2 font-sans text-slate-700">Pres. / FHR</td>
                           <td className="py-0.5 px-2">
                             {draft.pregnancy.presentation} ·{' '}
-                            {draft.pregnancy.fhrBpm ? `${draft.pregnancy.fhrBpm} bpm` : 'Regular'}
+                            {isCardiacAbsent
+                              ? 'Absent'
+                              : draft.pregnancy.fhrBpm
+                                ? `${draft.pregnancy.fhrBpm} bpm (${draft.pregnancy.fhrRhythm || 'Regular'})`
+                                : (draft.pregnancy.fhrRhythm || 'Regular')}
                           </td>
                           <td className="py-0.5 pl-2">
                             {draft.pregnancy.twinB.presentation} ·{' '}
-                            {draft.pregnancy.twinB.fhrBpm
-                              ? `${draft.pregnancy.twinB.fhrBpm} bpm`
-                              : 'Regular'}
+                            {isCardiacAbsent
+                              ? 'Absent'
+                              : draft.pregnancy.twinB.fhrBpm
+                                ? `${draft.pregnancy.twinB.fhrBpm} bpm (${draft.pregnancy.twinB.fhrRhythm || 'Regular'})`
+                                : (draft.pregnancy.twinB.fhrRhythm || 'Regular')}
                           </td>
                         </tr>
                         <tr>
                           <td className="py-0.5 pr-2 font-sans text-slate-700">BPD / HC</td>
                           <td className="py-0.5 px-2">
-                            {draft.pregnancy.bpdMm ? `${draft.pregnancy.bpdMm} mm` : '—'} /{' '}
-                            {draft.pregnancy.hcMm ? `${draft.pregnancy.hcMm} mm` : '—'}
+                            {draft.pregnancy.bpdMm ? `${draft.pregnancy.bpdMm} ${bioUnit}` : '—'} /{' '}
+                            {draft.pregnancy.hcMm ? `${draft.pregnancy.hcMm} ${bioUnit}` : '—'}
                           </td>
                           <td className="py-0.5 pl-2">
-                            {draft.pregnancy.twinB.bpdMm ? `${draft.pregnancy.twinB.bpdMm} mm` : '—'} /{' '}
-                            {draft.pregnancy.twinB.hcMm ? `${draft.pregnancy.twinB.hcMm} mm` : '—'}
+                            {draft.pregnancy.twinB.bpdMm ? `${draft.pregnancy.twinB.bpdMm} ${bioUnit}` : '—'} /{' '}
+                            {draft.pregnancy.twinB.hcMm ? `${draft.pregnancy.twinB.hcMm} ${bioUnit}` : '—'}
                           </td>
                         </tr>
                         <tr>
                           <td className="py-0.5 pr-2 font-sans text-slate-700">AC / FL</td>
                           <td className="py-0.5 px-2">
-                            {draft.pregnancy.acMm ? `${draft.pregnancy.acMm} mm` : '—'} /{' '}
-                            {draft.pregnancy.flMm ? `${draft.pregnancy.flMm} mm` : '—'}
+                            {draft.pregnancy.acMm ? `${draft.pregnancy.acMm} ${bioUnit}` : '—'} /{' '}
+                            {draft.pregnancy.flMm ? `${draft.pregnancy.flMm} ${bioUnit}` : '—'}
                           </td>
                           <td className="py-0.5 pl-2">
-                            {draft.pregnancy.twinB.acMm ? `${draft.pregnancy.twinB.acMm} mm` : '—'} /{' '}
-                            {draft.pregnancy.twinB.flMm ? `${draft.pregnancy.twinB.flMm} mm` : '—'}
+                            {draft.pregnancy.twinB.acMm ? `${draft.pregnancy.twinB.acMm} ${bioUnit}` : '—'} /{' '}
+                            {draft.pregnancy.twinB.flMm ? `${draft.pregnancy.twinB.flMm} ${bioUnit}` : '—'}
                           </td>
                         </tr>
                         <tr>
@@ -503,16 +591,16 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           <td className="py-0.5 pr-2 font-sans text-slate-700">Liquor</td>
                           <td className="py-0.5 px-2">
                             {draft.pregnancy.sdpCm
-                              ? `SDP ${draft.pregnancy.sdpCm} cm`
+                              ? `SDP ${draft.pregnancy.sdpCm} ${liqUnit}`
                               : draft.pregnancy.afiCm
-                                ? `AFI ${draft.pregnancy.afiCm} cm`
+                                ? `AFI ${draft.pregnancy.afiCm} ${liqUnit}`
                                 : 'Adequate'}
                           </td>
                           <td className="py-0.5 pl-2">
                             {draft.pregnancy.twinB.sdpCm
-                              ? `SDP ${draft.pregnancy.twinB.sdpCm} cm`
+                              ? `SDP ${draft.pregnancy.twinB.sdpCm} ${liqUnit}`
                               : draft.pregnancy.twinB.afiCm
-                                ? `AFI ${draft.pregnancy.twinB.afiCm} cm`
+                                ? `AFI ${draft.pregnancy.twinB.afiCm} ${liqUnit}`
                                 : 'Adequate'}
                           </td>
                         </tr>
@@ -523,49 +611,54 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
 
                 {/* Single Pregnancy Biometry Summary Table */}
                 {pregResult && !twinResult && (
-                  <div className="mb-2 rounded border border-slate-300 bg-slate-50/70 px-3 py-1.5 text-[8.6pt]">
-                    <div className="grid grid-cols-4 gap-x-3 gap-y-1">
+                  <div className="mb-2 rounded border border-slate-300 bg-slate-50/70 px-3 py-2 text-[8.8pt]">
+                    <div
+                      className={`grid gap-x-3 gap-y-1 items-baseline ${
+                        hasLmp ? 'grid-cols-4' : 'grid-cols-3'
+                      }`}
+                    >
+                      {hasLmp && (
+                        <div>
+                          <span className="text-[10pt] font-semibold text-slate-700">LMP: </span>
+                          <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
+                            {formatDisplayDate(draft.pregnancy.lmp)}
+                          </span>
+                        </div>
+                      )}
                       <div>
-                        <span className="font-semibold text-slate-700">LMP: </span>
-                        <span className="font-mono-tabular text-slate-950">
-                          {draft.pregnancy.lmp ? formatDisplayDate(draft.pregnancy.lmp) : 'Not known'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-slate-700">USG GA: </span>
-                        <span className="font-mono-tabular font-bold text-slate-950">
+                        <span className="text-[10pt] font-semibold text-slate-700">USG GA: </span>
+                        <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
                           {pregResult.finalGaFormatted}
                         </span>
                       </div>
                       <div>
-                        <span className="font-semibold text-slate-700">EDD: </span>
-                        <span className="font-mono-tabular font-bold text-slate-950">
+                        <span className="text-[10pt] font-semibold text-slate-700">EDD: </span>
+                        <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
                           {pregResult.finalEddDisplay}
                         </span>
                       </div>
                       <div>
-                        <span className="font-semibold text-slate-700">FHR: </span>
-                        <span className="font-mono-tabular text-slate-950">
-                          {template.kind === 'early_pregnancy' &&
-                          draft.pregnancy.cardiacActivity === 'Absent'
+                        <span className="text-[10pt] font-semibold text-slate-700">FHR: </span>
+                        <span className="text-[10pt] font-mono-tabular font-bold text-slate-950">
+                          {isCardiacAbsent
                             ? 'Absent'
                             : draft.pregnancy.fhrBpm
-                              ? `${draft.pregnancy.fhrBpm} bpm`
-                              : 'Regular'}
+                              ? `${draft.pregnancy.fhrBpm} bpm (${draft.pregnancy.fhrRhythm || 'Regular'})`
+                              : (draft.pregnancy.fhrRhythm || 'Regular')}
                         </span>
                       </div>
                     </div>
 
                     {(pregResult.parameterRows.length > 0 ||
                       pregResult.efwFormatted ||
-                      draft.pregnancy.afiCm ||
-                      draft.pregnancy.sdpCm ||
-                      draft.pregnancy.cervixLengthCm) && (
-                      <div className="mt-1 pt-1 border-t border-slate-200 flex flex-wrap gap-x-3.5 gap-y-0.5 font-mono-tabular text-[8.2pt]">
+                      (isSecondThirdObs && draft.pregnancy.afiCm) ||
+                      (isSecondThirdObs && draft.pregnancy.sdpCm) ||
+                      (isSecondThirdObs && Boolean(cxVal))) && (
+                      <div className="mt-1.5 pt-1.5 border-t border-slate-200 flex flex-wrap gap-x-3.5 gap-y-0.5 font-mono-tabular text-[9.5pt]">
                         {pregResult.parameterRows.map((row) => (
                           <span key={row.label}>
                             <strong className="font-sans text-slate-800">{row.label}:</strong>{' '}
-                            {row.valueDisplay} ({row.gaFormatted})
+                            {showParamEdd ? `${row.valueDisplay} (${row.gaFormatted})` : row.valueDisplay}
                           </span>
                         ))}
                         {pregResult.efwFormatted && (
@@ -574,22 +667,22 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                             {pregResult.efwFormatted}
                           </span>
                         )}
-                        {template.kind === 'pregnancy_profile' && draft.pregnancy.afiCm && (
+                        {isSecondThirdObs && draft.pregnancy.afiCm && (
                           <span>
                             <strong className="font-sans text-slate-800">AFI:</strong>{' '}
-                            {draft.pregnancy.afiCm} cm
+                            {draft.pregnancy.afiCm} {liqUnit}
                           </span>
                         )}
-                        {template.kind === 'pregnancy_profile' && draft.pregnancy.sdpCm && (
+                        {isSecondThirdObs && draft.pregnancy.sdpCm && (
                           <span>
                             <strong className="font-sans text-slate-800">SDP:</strong>{' '}
-                            {draft.pregnancy.sdpCm} cm
+                            {draft.pregnancy.sdpCm} {liqUnit}
                           </span>
                         )}
-                        {template.kind === 'pregnancy_profile' && draft.pregnancy.cervixLengthCm && (
+                        {isSecondThirdObs && cxVal && (
                           <span>
                             <strong className="font-sans text-slate-800">Cervix:</strong>{' '}
-                            {draft.pregnancy.cervixLengthCm} cm
+                            {cxVal} {cxUnit}
                           </span>
                         )}
                       </div>
@@ -614,26 +707,77 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                     {/* Format 1: BD Classic */}
                     {draft.format === 'bd_classic' &&
                       renderedOrgans.map((entry) => (
-                        <div key={entry.organId} className="grid grid-cols-12 gap-2 items-baseline">
-                          <div className="col-span-3 flex items-start justify-between gap-1 font-bold text-slate-950">
-                            <span>{entry.label}</span>
-                            <span className="shrink-0 font-normal text-slate-600">:</span>
+                        <div
+                          key={entry.organId}
+                          data-testid={`a4-organ-${entry.organId}`}
+                          data-abnormal={entry.isAbnormal ? 'true' : 'false'}
+                          className={`grid grid-cols-12 gap-2 items-baseline ${
+                            entry.isAbnormal
+                              ? 'rounded-r border-l-[3px] border-red-700 bg-amber-100/75 px-2.5 py-1.5 -mx-2.5'
+                              : ''
+                          }`}
+                        >
+                          <div className="col-span-3 flex items-start justify-between gap-1">
+                            <span
+                              className={`font-display font-bold text-[1.12em] leading-snug ${
+                                entry.isAbnormal ? 'text-red-950' : 'text-slate-950'
+                              }`}
+                            >
+                              {entry.label}
+                            </span>
+                            <span className="shrink-0 font-bold text-slate-600">:</span>
                           </div>
-                          <div className="col-span-9 text-slate-900">{entry.classicText}</div>
+                          <div
+                            className={`col-span-9 ${
+                              entry.isAbnormal
+                                ? 'font-bold text-slate-950'
+                                : 'text-slate-900'
+                            }`}
+                          >
+                            {entry.classicText}
+                          </div>
                         </div>
                       ))}
 
                     {/* Format 2: International Structured (RSNA Style) */}
                     {draft.format === 'rsna_structured' &&
                       renderedOrgans.map((entry) => (
-                        <div key={entry.organId} className="pb-1 border-b border-slate-100 last:border-b-0">
-                          <div className="font-bold text-slate-950 uppercase tracking-wide text-[0.88em]">
+                        <div
+                          key={entry.organId}
+                          data-testid={`a4-organ-${entry.organId}`}
+                          data-abnormal={entry.isAbnormal ? 'true' : 'false'}
+                          className={
+                            entry.isAbnormal
+                              ? 'rounded-r border-l-[3px] border-red-700 bg-amber-100/75 px-2.5 py-1.5 -mx-2.5'
+                              : 'pb-1.5 border-b border-slate-100 last:border-b-0'
+                          }
+                        >
+                          <div
+                            className={`font-display font-bold uppercase tracking-wide text-[1.12em] leading-snug ${
+                              entry.isAbnormal ? 'text-red-950' : 'text-slate-950'
+                            }`}
+                          >
                             {entry.label}
                           </div>
                           <div className="mt-0.5 pl-3 space-y-0.5">
                             {entry.rsnaPoints.map((pt, idx) => (
-                              <div key={`${entry.organId}-${idx}`} className="text-slate-900">
-                                <span className="font-semibold text-slate-700">{pt.key}:</span>{' '}
+                              <div
+                                key={`${entry.organId}-${idx}`}
+                                className={
+                                  entry.isAbnormal
+                                    ? 'font-bold text-slate-950'
+                                    : 'text-slate-900'
+                                }
+                              >
+                                <span
+                                  className={
+                                    entry.isAbnormal
+                                      ? 'font-bold text-red-950'
+                                      : 'font-semibold text-slate-700'
+                                  }
+                                >
+                                  {pt.key}:
+                                </span>{' '}
                                 {pt.value}
                               </div>
                             ))}
@@ -643,10 +787,32 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
 
                     {/* Format 3: Compact Bullet */}
                     {draft.format === 'compact_bullet' && (
-                      <ul className="space-y-1 pl-4 list-disc text-slate-900">
+                      <ul
+                        className="pl-4 list-disc text-slate-900"
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: `${compactMetrics.rowGapPx}px`,
+                        }}
+                      >
                         {renderedOrgans.map((entry) => (
-                          <li key={entry.organId}>
-                            <strong className="text-slate-950">{entry.label}:</strong>{' '}
+                          <li
+                            key={entry.organId}
+                            data-testid={`a4-organ-${entry.organId}`}
+                            data-abnormal={entry.isAbnormal ? 'true' : 'false'}
+                            className={
+                              entry.isAbnormal
+                                ? 'rounded-r border-l-[3px] border-red-700 bg-amber-100/75 px-2 py-1 -ml-2 font-bold text-slate-950'
+                                : ''
+                            }
+                          >
+                            <strong
+                              className={`font-display font-bold text-[1.1em] ${
+                                entry.isAbnormal ? 'text-red-950' : 'text-slate-950'
+                              }`}
+                            >
+                              {entry.label}:
+                            </strong>{' '}
                             {entry.compactBullets.join(' ')}
                           </li>
                         ))}
@@ -655,12 +821,32 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
 
                     {/* KUB PVR Finding Line */}
                     {pvrResult && pvrResult.hasValues && (
-                      <div className="mt-1 pt-1.5 border-t border-slate-200 grid grid-cols-12 gap-2 items-baseline">
-                        <div className="col-span-3 flex items-start justify-between gap-1 font-bold text-slate-950">
-                          <span>Bladder Volume / PVR</span>
-                          <span className="shrink-0 font-normal text-slate-600">:</span>
+                      <div
+                        data-testid="a4-pvr-row"
+                        data-abnormal={isPvrAbnormal ? 'true' : 'false'}
+                        className={`mt-1 grid grid-cols-12 gap-2 items-baseline ${
+                          isPvrAbnormal
+                            ? 'rounded-r border-l-[3px] border-red-700 bg-amber-100/75 px-2.5 py-1.5 -mx-2.5'
+                            : 'pt-1.5 border-t border-slate-200'
+                        }`}
+                      >
+                        <div className="col-span-3 flex items-start justify-between gap-1">
+                          <span
+                            className={`font-display font-bold text-[1.12em] leading-snug ${
+                              isPvrAbnormal ? 'text-red-950' : 'text-slate-950'
+                            }`}
+                          >
+                            Bladder Volume / PVR
+                          </span>
+                          <span className="shrink-0 font-bold text-slate-600">:</span>
                         </div>
-                        <div className="col-span-9 font-medium text-slate-950">
+                        <div
+                          className={`col-span-9 ${
+                            isPvrAbnormal
+                              ? 'font-bold text-slate-950'
+                              : 'font-medium text-slate-950'
+                          }`}
+                        >
                           {pvrResult.findingLine}
                         </div>
                       </div>
@@ -668,31 +854,54 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                   </div>
                 )}
 
-                {/* Compact 2-Column Basic Fetal Anomaly Survey (when toggled ON in Pregnancy Profile) */}
-                {template.kind === 'pregnancy_profile' && draft.pregnancy.includeAnomalyChecklist && (
+                {/* Compact 2-Column Basic Fetal Anomaly Survey (when toggled ON in Pregnancy Profile / Whole Abdomen + Pregnancy) */}
+                {isSecondThirdObs && draft.pregnancy.includeAnomalyChecklist && (
                   <div
                     data-testid="a4-anomaly-survey"
                     className="mb-2 rounded border border-slate-300 px-3 py-1.5 text-[8.2pt]"
                   >
-                    <div className="font-display font-bold uppercase tracking-wide text-slate-900 text-[0.88em] mb-1">
+                    <div className="font-display font-bold uppercase tracking-wide text-slate-900 text-[0.95em] mb-1">
                       Basic Fetal Anomaly Survey
                     </div>
                     <div className="grid grid-cols-2 gap-x-5 gap-y-0.5">
-                      {DEFAULT_ANOMALY_CHECKLIST_ITEMS.map((item) => (
-                        <div key={item.key} className="flex items-baseline justify-between gap-2">
-                          <span className="font-semibold text-slate-700">{item.label}:</span>
-                          <span className="text-slate-950">
-                            {draft.pregnancy.anomalyChecklist?.[item.key] || 'Appears normal'}
-                          </span>
-                        </div>
-                      ))}
+                      {DEFAULT_ANOMALY_CHECKLIST_ITEMS.map((item) => {
+                        const val = draft.pregnancy.anomalyChecklist?.[item.key] || 'Appears normal';
+                        const isItemAbnormal = val.trim().toLowerCase() !== 'appears normal';
+                        return (
+                          <div
+                            key={item.key}
+                            className={`flex items-baseline justify-between gap-2 ${
+                              isItemAbnormal
+                                ? 'rounded bg-amber-100/80 px-1.5 py-0.5 -mx-1.5 font-bold text-red-950'
+                                : ''
+                            }`}
+                          >
+                            <span className="font-bold text-slate-800">{item.label}:</span>
+                            <span className={isItemAbnormal ? 'font-bold text-slate-950' : 'text-slate-950'}>
+                              {val}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
                 {/* IMPRESSION Section */}
-                <div className="mt-2 rounded border border-slate-400 bg-slate-50/70 px-3 py-2">
-                  <div className="font-display font-bold text-slate-950 uppercase tracking-wide text-[0.92em] mb-1">
+                <div
+                  data-testid="a4-impression-box"
+                  data-abnormal={hasAbnormalFindings ? 'true' : 'false'}
+                  className={`mt-2.5 rounded px-3 py-2 ${
+                    hasAbnormalFindings
+                      ? 'border border-red-700/60 border-l-4 border-l-red-700 bg-amber-50/90'
+                      : 'border border-slate-400 bg-slate-50/70'
+                  }`}
+                >
+                  <div
+                    className={`font-display font-bold uppercase tracking-wide text-[1.04em] mb-1 ${
+                      hasAbnormalFindings ? 'text-red-950' : 'text-slate-950'
+                    }`}
+                  >
                     Impression
                   </div>
                   <div className="space-y-0.5 font-bold text-slate-950">

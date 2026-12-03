@@ -1,21 +1,41 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
+  Baby,
   BookmarkPlus,
   Check,
   ChevronDown,
+  CircleDot,
+  Crosshair,
+  Droplets,
+  Eye,
+  EyeOff,
+  FileEdit,
+  Flame,
+  Heart,
+  HeartPulse,
+  Layers,
   Plus,
   RotateCcw,
+  Scan,
   Search,
+  Shield,
   Sparkles,
+  Stethoscope,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import type {
   AbnormalPreset,
+  BreastSide,
   CustomPresetRecord,
   OrganDefinition,
   OrganState,
 } from '../types/usg';
-import { getMergedPresetsForOrgan } from '../utils/reportEngine';
+import {
+  getMergedPresetsForOrgan,
+  mergePresetWithConflicts,
+} from '../utils/reportEngine';
 
 interface OrganFindingsEditorProps {
   templateId: string;
@@ -24,6 +44,7 @@ interface OrganFindingsEditorProps {
   customPresets: CustomPresetRecord[];
   /** Optional live biometry values (ga, efw, afi, sdp, crl, msd) to auto-fill preset placeholders */
   computedContext?: Record<string, string>;
+  breastSide?: BreastSide;
   onUpdateOrgan: (organId: string, updater: (prev: OrganState) => OrganState) => void;
   onResetAllNormal: () => void;
   onSaveCustomPreset: (params: {
@@ -44,6 +65,80 @@ const DEFAULT_ORGAN_STATE: OrganState = {
   customFinding: '',
   customImpression: '',
 };
+
+interface OrganBadgeStyle {
+  Icon: LucideIcon;
+  badgeClass: string;
+}
+
+function getOrganSystemBadge(organId: string, label: string): OrganBadgeStyle {
+  const key = `${organId} ${label}`.toLowerCase();
+
+  // Hepatobiliary system (amber / warm orange)
+  if (/(liver|gall|biliary|cbd|portal|hepatic)/.test(key)) {
+    return {
+      Icon: key.includes('liver') ? Flame : Layers,
+      badgeClass: 'bg-amber-100/90 text-amber-700 ring-amber-200/80',
+    };
+  }
+  // Renal & Urinary system (sky-blue / cyan)
+  if (/(kidney|renal|bladder|prostate|ureter|pvr)/.test(key)) {
+    return {
+      Icon: Droplets,
+      badgeClass: 'bg-sky-100/90 text-sky-700 ring-sky-200/80',
+    };
+  }
+  // Pancreas, Spleen, Peritoneum, Retroperitoneum (violet)
+  if (/(pancreas|spleen|periton|ascit|aorta|para|bowel|appendix|mesenter)/.test(key)) {
+    return {
+      Icon: CircleDot,
+      badgeClass: 'bg-violet-100/90 text-violet-700 ring-violet-200/80',
+    };
+  }
+  // Obstetrics & Female Pelvis (rose / pink)
+  if (
+    /(uterus|ovar|adnex|cervix|fetus|fetal|placenta|liquor|amnio|sac|yolk|embryo|lscs|incision|lochia|pouch|cul|gestat|^pp_|^ep_|^post_)/.test(
+      key
+    )
+  ) {
+    return {
+      Icon: /(fetus|fetal|sac|embryo|placenta|liquor)/.test(key) ? Baby : HeartPulse,
+      badgeClass: 'bg-rose-100/90 text-rose-700 ring-rose-200/80',
+    };
+  }
+  // Breast & Axilla (fuchsia)
+  if (/(breast|axilla|nipple|^br_)/.test(key)) {
+    return {
+      Icon: Heart,
+      badgeClass: 'bg-fuchsia-100/90 text-fuchsia-700 ring-fuchsia-200/80',
+    };
+  }
+  // Thyroid & Neck (teal / emerald)
+  if (/(thyroid|lobe|isthmus|neck|lymph|parotid|salivary|^th_)/.test(key)) {
+    return {
+      Icon: Shield,
+      badgeClass: 'bg-teal-100/90 text-teal-700 ring-teal-200/80',
+    };
+  }
+  // Scrotum / Testis (indigo)
+  if (/(testis|testic|epididym|scrot|varico|hydro|^sc_)/.test(key)) {
+    return {
+      Icon: Scan,
+      badgeClass: 'bg-indigo-100/90 text-indigo-700 ring-indigo-200/80',
+    };
+  }
+  // Soft Tissue / Superficial Swelling (blue-indigo)
+  if (/(soft|swelling|lesion|vascular|doppler|tissue|margin|^st_)/.test(key)) {
+    return {
+      Icon: Crosshair,
+      badgeClass: 'bg-blue-100/90 text-blue-700 ring-blue-200/80',
+    };
+  }
+  return {
+    Icon: Stethoscope,
+    badgeClass: 'bg-cyan-100/90 text-cyan-700 ring-cyan-200/80',
+  };
+}
 
 interface AdvancedPathologyDropdownProps {
   organId: string;
@@ -120,13 +215,13 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
             return !prev;
           });
         }}
-        className={`inline-flex items-center gap-1 rounded-md border border-dashed px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+        className={`inline-flex items-center gap-1 rounded-lg border border-dashed px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
           open || selectedAdvancedCount > 0
             ? 'border-teal-600 bg-teal-50/70 text-teal-800'
-            : 'border-slate-300 bg-slate-50 text-slate-700 hover:border-teal-600 hover:bg-teal-50/50 hover:text-teal-800'
+            : 'border-slate-300 bg-white text-slate-600 hover:border-teal-600 hover:bg-teal-50/40 hover:text-teal-800'
         }`}
       >
-        <Plus className="h-3 w-3 shrink-0" />
+        <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span>More Pathologies...</span>
         {selectedAdvancedCount > 0 && (
           <span className="ml-0.5 rounded bg-teal-700 px-1 text-[10px] font-semibold text-white tabular-nums">
@@ -135,6 +230,7 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
         )}
         <ChevronDown
           className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
         />
       </button>
 
@@ -143,11 +239,11 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
           role="listbox"
           aria-label={`Advanced pathologies for ${organLabel}`}
           data-testid={`more-pathologies-menu-${organId}`}
-          className="absolute left-0 top-full z-30 mt-1.5 w-72 sm:w-80 rounded-lg border border-slate-200 bg-white shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1.5 w-72 sm:w-80 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-slate-900/10"
         >
           {/* Search Input */}
-          <div className="flex items-center gap-1.5 border-b border-slate-100 px-2.5 py-2">
-            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <div className="flex items-center gap-1.5 border-b border-slate-100 px-3 py-2">
+            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
@@ -167,13 +263,13 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
                 }}
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3" aria-hidden="true" />
               </button>
             )}
           </div>
 
           {/* Filtered Advanced Pathology List */}
-          <div className="max-h-56 overflow-y-auto py-1 clinical-scroll">
+          <div className="max-h-56 overflow-y-auto p-1 clinical-scroll">
             {filteredPresets.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-slate-500">
                 No matching pathology for &ldquo;{query.trim()}&rdquo;
@@ -193,9 +289,9 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
                       setOpen(false);
                       setQuery('');
                     }}
-                    className={`flex w-full items-start justify-between gap-2 px-3 py-2 text-left transition-colors cursor-pointer ${
+                    className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-red-50/70 text-red-800'
+                        ? 'bg-red-50/80 text-red-900'
                         : 'text-slate-800 hover:bg-slate-50'
                     }`}
                   >
@@ -210,7 +306,7 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
                       )}
                     </div>
                     {isSelected && (
-                      <Check className="h-3.5 w-3.5 shrink-0 text-red-600 mt-0.5" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-red-600 mt-0.5" aria-hidden="true" />
                     )}
                   </button>
                 );
@@ -229,6 +325,7 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
   organStates,
   customPresets,
   computedContext,
+  breastSide,
   onUpdateOrgan,
   onResetAllNormal,
   onSaveCustomPreset,
@@ -237,27 +334,63 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
 }) => {
   const [polishingOrganId, setPolishingOrganId] = useState<string | null>(null);
   const [savedPresetOrganId, setSavedPresetOrganId] = useState<string | null>(null);
+  const [expandedCustomIds, setExpandedCustomIds] = useState<Record<string, boolean>>({});
+  const [conflictNotice, setConflictNotice] = useState<{ organId: string; text: string } | null>(
+    null
+  );
+  const conflictTimerRef = useRef<number | null>(null);
 
-  const abnormalCount = organs.filter((o) => organStates[o.id]?.status === 'abnormal').length;
-
-  const togglePreset = (organId: string, preset: AbnormalPreset) => {
-    onUpdateOrgan(organId, (prev) => {
-      const exists = prev.selectedPresets.some((p) => p.presetId === preset.id);
-      if (exists) {
-        return {
-          ...prev,
-          status: 'abnormal',
-          selectedPresets: prev.selectedPresets.filter((p) => p.presetId !== preset.id),
-        };
+  useEffect(() => {
+    return () => {
+      if (conflictTimerRef.current) {
+        window.clearTimeout(conflictTimerRef.current);
       }
-      const defaults: Record<string, string> = {};
+    };
+  }, []);
+
+  const showConflictNotice = (organId: string, removedLabels: string[]) => {
+    if (removedLabels.length === 0) return;
+    if (conflictTimerRef.current) {
+      window.clearTimeout(conflictTimerRef.current);
+    }
+    setConflictNotice({
+      organId,
+      text: `Replaced conflicting selection: ${removedLabels.join(', ')}`,
+    });
+    conflictTimerRef.current = window.setTimeout(() => {
+      setConflictNotice((curr) => (curr?.organId === organId ? null : curr));
+    }, 2800);
+  };
+
+  const includedOrgans = organs.filter((o) => !organStates[o.id]?.excluded);
+  const omittedCount = organs.length - includedOrgans.length;
+  const abnormalCount = includedOrgans.filter(
+    (o) => organStates[o.id]?.status === 'abnormal'
+  ).length;
+
+  const toggleCustomNotePanel = (organId: string, currentlyOpen: boolean) => {
+    setExpandedCustomIds((prev) => ({
+      ...prev,
+      [organId]: !currentlyOpen,
+    }));
+  };
+
+  const togglePreset = (organ: OrganDefinition, preset: AbnormalPreset) => {
+    const allPresets = getMergedPresetsForOrgan(templateId, organ, customPresets);
+    const currentState = organStates[organ.id] ?? DEFAULT_ORGAN_STATE;
+    const exists = currentState.selectedPresets.some((p) => p.presetId === preset.id);
+
+    const defaults: Record<string, string> = {};
+    if (!exists) {
       for (const field of preset.fields ?? []) {
         let val = field.defaultValue ?? '';
         if (computedContext) {
           if (field.key === 'ga' && computedContext.ga) val = computedContext.ga;
           else if (field.key === 'efw' && computedContext.efw) val = computedContext.efw;
-          else if (field.key === 'afi' && computedContext.afi) val = computedContext.afi;
-          else if (field.key === 'sdp' && computedContext.sdp) val = computedContext.sdp;
+          else if (field.key === 'afi' && (computedContext.afi || computedContext.sdp))
+            val = computedContext.afi;
+          else if (field.key === 'sdp' && (computedContext.afi || computedContext.sdp))
+            val = computedContext.sdp;
           else if (field.key === 'site' && computedContext.site) val = computedContext.site;
           else if (
             field.key === 'side' &&
@@ -272,10 +405,38 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
         }
         defaults[field.key] = val;
       }
+
+      const previewNext = mergePresetWithConflicts(
+        currentState.selectedPresets,
+        { presetId: preset.id, values: defaults },
+        allPresets
+      );
+      const keptIds = new Set(previewNext.map((p) => p.presetId));
+      const removedLabels = currentState.selectedPresets
+        .filter((sp) => sp.presetId !== preset.id && !keptIds.has(sp.presetId))
+        .map((sp) => allPresets.find((p) => p.id === sp.presetId)?.label ?? sp.presetId);
+      showConflictNotice(organ.id, removedLabels);
+    }
+
+    onUpdateOrgan(organ.id, (prev) => {
+      const alreadySelected = prev.selectedPresets.some((p) => p.presetId === preset.id);
+      if (alreadySelected) {
+        return {
+          ...prev,
+          excluded: false,
+          status: 'abnormal',
+          selectedPresets: prev.selectedPresets.filter((p) => p.presetId !== preset.id),
+        };
+      }
       return {
         ...prev,
+        excluded: false,
         status: 'abnormal',
-        selectedPresets: [...prev.selectedPresets, { presetId: preset.id, values: defaults }],
+        selectedPresets: mergePresetWithConflicts(
+          prev.selectedPresets,
+          { presetId: preset.id, values: defaults },
+          allPresets
+        ),
       };
     });
   };
@@ -288,19 +449,51 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
   };
 
   const updatePresetField = (
-    organId: string,
+    organ: OrganDefinition,
     presetId: string,
     fieldKey: string,
     value: string
   ) => {
-    onUpdateOrgan(organId, (prev) => ({
-      ...prev,
-      selectedPresets: prev.selectedPresets.map((sp) =>
-        sp.presetId === presetId
-          ? { ...sp, values: { ...sp.values, [fieldKey]: value } }
-          : sp
-      ),
-    }));
+    const allPresets = getMergedPresetsForOrgan(templateId, organ, customPresets);
+    if (fieldKey === 'side') {
+      const currentState = organStates[organ.id] ?? DEFAULT_ORGAN_STATE;
+      const target = currentState.selectedPresets.find((sp) => sp.presetId === presetId);
+      if (target) {
+        const previewNext = mergePresetWithConflicts(
+          currentState.selectedPresets,
+          { presetId, values: { ...target.values, [fieldKey]: value } },
+          allPresets
+        );
+        const keptIds = new Set(previewNext.map((p) => p.presetId));
+        const removedLabels = currentState.selectedPresets
+          .filter((sp) => sp.presetId !== presetId && !keptIds.has(sp.presetId))
+          .map((sp) => allPresets.find((p) => p.id === sp.presetId)?.label ?? sp.presetId);
+        showConflictNotice(organ.id, removedLabels);
+      }
+    }
+
+    onUpdateOrgan(organ.id, (prev) => {
+      if (fieldKey === 'side') {
+        const target = prev.selectedPresets.find((sp) => sp.presetId === presetId);
+        if (!target) return prev;
+        return {
+          ...prev,
+          selectedPresets: mergePresetWithConflicts(
+            prev.selectedPresets,
+            { presetId, values: { ...target.values, [fieldKey]: value } },
+            allPresets
+          ),
+        };
+      }
+      return {
+        ...prev,
+        selectedPresets: prev.selectedPresets.map((sp) =>
+          sp.presetId === presetId
+            ? { ...sp, values: { ...sp.values, [fieldKey]: value } }
+            : sp
+        ),
+      };
+    });
   };
 
   const handlePolishCustom = async (organ: OrganDefinition, state: OrganState) => {
@@ -335,25 +528,39 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
   };
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+    <section
+      aria-label="Organ Findings"
+      className="rounded-xl bg-white shadow-sm ring-1 ring-slate-900/5 overflow-hidden"
+    >
+      {/* Slim Colourful Top Accent Strip */}
+      <div className="h-[3px] w-full bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-500" />
+
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-gradient-to-r from-teal-50/50 via-white to-cyan-50/40">
         <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-emerald-500 text-white shadow-xs">
+            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
           <h2 className="font-display text-sm font-bold text-slate-900">Organ Findings</h2>
-          <span className="text-xs text-slate-400">·</span>
-          <span className="text-xs text-slate-500 tabular-nums">
+          <span className="text-xs text-slate-300" aria-hidden="true">·</span>
+          <span
+            className={`text-xs font-semibold tabular-nums ${
+              abnormalCount > 0 ? 'text-rose-600' : 'text-emerald-700'
+            }`}
+          >
             {abnormalCount === 0
-              ? `All ${organs.length} normal`
-              : `${abnormalCount} abnormal of ${organs.length}`}
+              ? `All ${includedOrgans.length} normal`
+              : `${abnormalCount} abnormal of ${includedOrgans.length}`}
+            {omittedCount > 0 ? ` · ${omittedCount} omitted` : ''}
           </span>
         </div>
 
-        {abnormalCount > 0 && (
+        {(abnormalCount > 0 || omittedCount > 0) && (
           <button
             type="button"
             onClick={onResetAllNormal}
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200/80 hover:bg-rose-100 transition-colors cursor-pointer"
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
             Reset All Normal
           </button>
         )}
@@ -362,101 +569,229 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
       <div className="divide-y divide-slate-100">
         {organs.map((organ) => {
           const state = organStates[organ.id] ?? DEFAULT_ORGAN_STATE;
-          const isAbnormal = state.status === 'abnormal';
+          const isExcluded = Boolean(state.excluded);
+          const isAbnormal = !isExcluded && state.status === 'abnormal';
           const mergedPresets = getMergedPresetsForOrgan(templateId, organ, customPresets);
 
           const quickPresets = mergedPresets.filter((p) => p.tier !== 'advanced');
           const advancedPresets = mergedPresets.filter((p) => p.tier === 'advanced');
           const selectedIds = new Set(state.selectedPresets.map((sp) => sp.presetId));
           const selectedAdvancedPresets = advancedPresets.filter((p) => selectedIds.has(p.id));
+          const hasCustomContent = Boolean(
+            state.customFinding.trim() || state.customImpression.trim()
+          );
+          const customOpen =
+            expandedCustomIds[organ.id] !== undefined
+              ? expandedCustomIds[organ.id]
+              : hasCustomContent;
+          const { Icon: OrganIcon, badgeClass } = getOrganSystemBadge(organ.id, organ.label);
 
           return (
             <div
               key={organ.id}
-              className={`px-4 py-3 transition-colors ${isAbnormal ? 'bg-red-50/35' : 'bg-white'}`}
+              data-testid={`organ-row-${organ.id}`}
+              className={`px-4 py-2.5 transition-colors ${
+                isExcluded
+                  ? 'bg-slate-50/75 opacity-75'
+                  : isAbnormal
+                    ? 'bg-gradient-to-r from-rose-50/90 via-orange-50/35 to-white'
+                    : 'bg-white hover:bg-cyan-50/25'
+              }`}
             >
               {/* Primary Organ Row */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-sm font-semibold text-slate-900">{organ.label}</span>
-                  {isAbnormal && state.selectedPresets.length > 0 && (
-                    <span className="text-xs font-medium text-red-700 tabular-nums">
-                      ({state.selectedPresets.length} selected)
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ring-1 ${
+                      isExcluded
+                        ? 'bg-slate-100 text-slate-400 ring-slate-200'
+                        : isAbnormal
+                          ? 'bg-gradient-to-br from-rose-500 to-orange-500 text-white ring-rose-400/50 shadow-xs'
+                          : badgeClass
+                    }`}
+                  >
+                    <OrganIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <span
+                    className={`text-[13.5px] font-semibold ${
+                      isExcluded
+                        ? 'line-through text-slate-400'
+                        : isAbnormal
+                          ? 'text-rose-950'
+                          : 'text-slate-900'
+                    }`}
+                  >
+                    {organ.label}
+                  </span>
+                  {isExcluded ? (
+                    <span className="rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                      Omitted from report
                     </span>
+                  ) : (
+                    isAbnormal &&
+                    state.selectedPresets.length > 0 && (
+                      <span className="rounded-md bg-rose-100/90 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700 tabular-nums">
+                        {state.selectedPresets.length} selected
+                      </span>
+                    )
                   )}
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {/* Optional Normal Measurement Input */}
-                  {!isAbnormal && organ.sizePlaceholder && (
-                    <input
-                      type="text"
-                      aria-label={`${organ.label} normal measurement`}
-                      value={state.measurement}
-                      onChange={(e) =>
-                        onUpdateOrgan(organ.id, (prev) => ({
-                          ...prev,
-                          measurement: e.target.value,
-                        }))
-                      }
-                      placeholder={organ.sizePlaceholder}
-                      className="h-7 w-28 sm:w-32 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs font-mono-tabular text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
-                    />
+                  {/* Optional Normal Measurement Input (Single or Paired R / L) */}
+                  {!isExcluded && !isAbnormal && organ.sizePlaceholder && (() => {
+                    const isPaired =
+                      Boolean(organ.isPairedMeasurement) ||
+                      (organ.id === 'br_parenchyma' && (!breastSide || breastSide === 'Bilateral'));
+
+                    if (isPaired) {
+                      return (
+                        <div className="flex items-center gap-1" data-testid={`paired-measure-${organ.id}`}>
+                          <input
+                            type="text"
+                            aria-label={`${organ.label} right measurement`}
+                            value={state.rightMeasurement ?? ''}
+                            onChange={(e) =>
+                              onUpdateOrgan(organ.id, (prev) => ({
+                                ...prev,
+                                rightMeasurement: e.target.value,
+                              }))
+                            }
+                            placeholder={organ.rightPlaceholder || 'R'}
+                            className="h-7 w-20 sm:w-24 rounded-lg border border-slate-200 bg-slate-50/80 px-2 text-xs font-mono-tabular text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/15"
+                          />
+                          <input
+                            type="text"
+                            aria-label={`${organ.label} left measurement`}
+                            value={state.leftMeasurement ?? ''}
+                            onChange={(e) =>
+                              onUpdateOrgan(organ.id, (prev) => ({
+                                ...prev,
+                                leftMeasurement: e.target.value,
+                              }))
+                            }
+                            placeholder={organ.leftPlaceholder || 'L'}
+                            className="h-7 w-20 sm:w-24 rounded-lg border border-slate-200 bg-slate-50/80 px-2 text-xs font-mono-tabular text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/15"
+                          />
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <input
+                        type="text"
+                        aria-label={`${organ.label} normal measurement`}
+                        value={state.measurement}
+                        onChange={(e) =>
+                          onUpdateOrgan(organ.id, (prev) => ({
+                            ...prev,
+                            measurement: e.target.value,
+                          }))
+                        }
+                        placeholder={organ.sizePlaceholder}
+                        className="h-7 w-28 sm:w-32 rounded-lg border border-slate-200 bg-slate-50/80 px-2 text-xs font-mono-tabular text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/15"
+                      />
+                    );
+                  })()}
+
+                  {/* Normal / Abnormal Segmented Toggle (when included) */}
+                  {!isExcluded && (
+                    <div
+                      className="inline-flex rounded-lg bg-slate-100 p-0.5 ring-1 ring-slate-200/70"
+                      role="radiogroup"
+                      aria-label={`${organ.label} status`}
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!isAbnormal}
+                        onClick={() =>
+                          onUpdateOrgan(organ.id, (prev) => ({
+                            ...prev,
+                            status: 'normal',
+                          }))
+                        }
+                        className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                          !isAbnormal
+                            ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-emerald-700'
+                        }`}
+                      >
+                        Normal
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isAbnormal}
+                        onClick={() =>
+                          onUpdateOrgan(organ.id, (prev) => ({
+                            ...prev,
+                            status: 'abnormal',
+                          }))
+                        }
+                        className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                          isAbnormal
+                            ? 'bg-gradient-to-r from-rose-500 via-red-500 to-orange-500 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-rose-700'
+                        }`}
+                      >
+                        Abnormal
+                      </button>
+                    </div>
                   )}
 
-                  {/* Normal / Abnormal Segmented Toggle */}
-                  <div
-                    className="inline-flex rounded-md bg-slate-100 p-0.5"
-                    role="radiogroup"
-                    aria-label={`${organ.label} status`}
+                  {/* Include / Omit Organ from Report Toggle */}
+                  <button
+                    type="button"
+                    aria-pressed={isExcluded}
+                    data-testid={`omit-organ-btn-${organ.id}`}
+                    title={
+                      isExcluded
+                        ? `Include ${organ.label} in report`
+                        : `Omit ${organ.label} from report`
+                    }
+                    onClick={() =>
+                      onUpdateOrgan(organ.id, (prev) => ({
+                        ...prev,
+                        excluded: !Boolean(prev.excluded),
+                      }))
+                    }
+                    className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      isExcluded
+                        ? 'border-teal-600 bg-teal-50 text-teal-800 hover:bg-teal-100'
+                        : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={!isAbnormal}
-                      onClick={() =>
-                        onUpdateOrgan(organ.id, (prev) => ({
-                          ...prev,
-                          status: 'normal',
-                        }))
-                      }
-                      className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        !isAbnormal
-                          ? 'bg-white text-teal-800 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Normal
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={isAbnormal}
-                      onClick={() =>
-                        onUpdateOrgan(organ.id, (prev) => ({
-                          ...prev,
-                          status: 'abnormal',
-                        }))
-                      }
-                      className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        isAbnormal
-                          ? 'bg-red-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-red-700'
-                      }`}
-                    >
-                      Abnormal
-                    </button>
-                  </div>
+                    {isExcluded ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Include</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Omit</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
 
-              {/* Expanded Abnormal Workspace (2-Tier Smart UI) */}
+              {/* Expanded Abnormal Workspace (Crisp 2-Tier Smart UI) */}
               {isAbnormal && (
-                <div className="mt-3 space-y-2.5 border-t border-red-100 pt-3">
-                  {/* Tier 1 Quick Chips + Selected Advanced Chips + Tier 2 Searchable Dropdown */}
+                <div className="mt-2.5 space-y-2 border-t border-rose-200/70 pt-2.5">
+                  {conflictNotice?.organId === organ.id && (
+                    <div
+                      role="status"
+                      className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900"
+                    >
+                      {conflictNotice.text}
+                    </div>
+                  )}
+
+                  {/* Tier 1 Quick Chips + Active Advanced Chips + Tier 2 Searchable Dropdown */}
                   {(quickPresets.length > 0 || advancedPresets.length > 0) && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {/* Tier 1: Top Common Quick Chips */}
                       {quickPresets.map((preset) => {
                         const isSelected = selectedIds.has(preset.id);
                         return (
@@ -464,11 +799,11 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                             key={preset.id}
                             type="button"
                             aria-pressed={isSelected}
-                            onClick={() => togglePreset(organ.id, preset)}
-                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                            onClick={() => togglePreset(organ, preset)}
+                            className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                               isSelected
-                                ? 'border-red-600 bg-red-600 text-white'
-                                : 'border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-red-700'
+                                ? 'border-transparent bg-gradient-to-r from-rose-600 to-orange-500 text-white shadow-xs'
+                                : 'border-rose-200/80 bg-white text-slate-700 hover:border-rose-400 hover:bg-rose-50/50 hover:text-rose-800'
                             }`}
                           >
                             {preset.label}
@@ -477,35 +812,33 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                         );
                       })}
 
-                      {/* Active Advanced Pathologies (shown inline as removable selected chips) */}
                       {selectedAdvancedPresets.map((preset) => (
                         <button
                           key={preset.id}
                           type="button"
                           aria-pressed={true}
-                          onClick={() => togglePreset(organ.id, preset)}
+                          onClick={() => togglePreset(organ, preset)}
                           title="Click to remove advanced pathology"
-                          className="inline-flex items-center gap-1 rounded-md border border-red-700 bg-red-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-red-700 whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-rose-600 to-orange-500 px-2.5 py-1 text-xs font-medium text-white shadow-xs transition-all hover:brightness-105 whitespace-nowrap cursor-pointer"
                         >
                           <span>{preset.label}</span>
-                          <X className="h-3 w-3 opacity-85" />
+                          <X className="h-3 w-3 opacity-90" aria-hidden="true" />
                         </button>
                       ))}
 
-                      {/* Tier 2: Searchable "+ More Pathologies..." Dropdown */}
                       {advancedPresets.length > 0 && (
                         <AdvancedPathologyDropdown
                           organId={organ.id}
                           organLabel={organ.label}
                           advancedPresets={advancedPresets}
                           selectedPresetIds={selectedIds}
-                          onSelectPreset={(preset) => togglePreset(organ.id, preset)}
+                          onSelectPreset={(preset) => togglePreset(organ, preset)}
                         />
                       )}
                     </div>
                   )}
 
-                  {/* Active Preset Dynamic Parameter Inputs (Inline right below chips) */}
+                  {/* Active Preset Dynamic Parameter Inputs */}
                   {state.selectedPresets.map((sp) => {
                     const preset = mergedPresets.find((p) => p.id === sp.presetId);
                     if (!preset || !preset.fields || preset.fields.length === 0) return null;
@@ -513,7 +846,7 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                       <div
                         key={sp.presetId}
                         data-testid={`preset-params-${preset.id}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200/80 bg-white px-3 py-2"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-red-200/80"
                       >
                         <div className="flex flex-wrap items-center gap-2.5">
                           <span className="text-xs font-semibold text-slate-800 shrink-0">
@@ -533,13 +866,13 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                                   value={sp.values[field.key] ?? field.defaultValue ?? ''}
                                   onChange={(e) =>
                                     updatePresetField(
-                                      organ.id,
+                                      organ,
                                       preset.id,
                                       field.key,
                                       e.target.value
                                     )
                                   }
-                                  className="h-7 rounded border border-slate-300 bg-slate-50 px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                                  className="h-7 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs font-medium text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
                                 >
                                   {(field.options ?? []).map((opt) => (
                                     <option key={opt} value={opt}>
@@ -555,7 +888,7 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                                     value={sp.values[field.key] ?? ''}
                                     onChange={(e) =>
                                       updatePresetField(
-                                        organ.id,
+                                        organ,
                                         preset.id,
                                         field.key,
                                         e.target.value
@@ -566,12 +899,12 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                                       field.key === 'site'
                                         ? 'w-32 sm:w-40'
                                         : 'w-20 sm:w-24'
-                                    } border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none ${
-                                      field.unit ? 'rounded-l border-r-0' : 'rounded'
+                                    } border border-slate-200 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none ${
+                                      field.unit ? 'rounded-l-md border-r-0' : 'rounded-md'
                                     }`}
                                   />
                                   {field.unit && (
-                                    <span className="inline-flex h-7 items-center rounded-r border border-slate-300 bg-slate-100 px-1.5 text-[11px] font-medium text-slate-600">
+                                    <span className="inline-flex h-7 items-center rounded-r-md border border-slate-200 bg-slate-100 px-1.5 text-[11px] font-medium text-slate-600">
                                       {field.unit}
                                     </span>
                                   )}
@@ -587,98 +920,120 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                           onClick={() => removePreset(organ.id, preset.id)}
                           className="text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
                         >
-                          <X className="h-3.5 w-3.5" />
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     );
                   })}
 
-                  {/* Custom Finding & Diagnosis Inputs + Save to My Presets + AI Polish */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <div className="sm:col-span-7">
-                      <label
-                        htmlFor={`custom-finding-${organ.id}`}
-                        className="block text-xs font-medium text-slate-600 mb-1"
-                      >
-                        Custom Finding (optional)
-                      </label>
-                      <textarea
-                        id={`custom-finding-${organ.id}`}
-                        rows={2}
-                        value={state.customFinding}
-                        onChange={(e) =>
-                          onUpdateOrgan(organ.id, (prev) => ({
-                            ...prev,
-                            customFinding: e.target.value,
-                          }))
-                        }
-                        placeholder={`Type custom abnormal finding for ${organ.label}...`}
-                        className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
+                  {/* Collapsible Custom Note / AI Polish Toggle */}
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      aria-expanded={customOpen}
+                      data-testid={`custom-note-toggle-${organ.id}`}
+                      onClick={() => toggleCustomNotePanel(organ.id, customOpen)}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-teal-800 transition-colors cursor-pointer"
+                    >
+                      <FileEdit className="h-3 w-3" aria-hidden="true" />
+                      <span>Custom Note / AI Polish</span>
+                      {hasCustomContent && !customOpen && (
+                        <span className="text-[11px] text-teal-700 font-semibold">(edited)</span>
+                      )}
+                      <ChevronDown
+                        className={`h-3 w-3 transition-transform ${customOpen ? 'rotate-180' : ''}`}
+                        aria-hidden="true"
                       />
-                    </div>
-                    <div className="sm:col-span-5 flex flex-col justify-between gap-1.5">
-                      <div>
-                        <label
-                          htmlFor={`custom-imp-${organ.id}`}
-                          className="block text-xs font-medium text-slate-600 mb-1"
-                        >
-                          Custom Diagnosis / Impression
-                        </label>
-                        <input
-                          id={`custom-imp-${organ.id}`}
-                          type="text"
-                          value={state.customImpression}
-                          onChange={(e) =>
-                            onUpdateOrgan(organ.id, (prev) => ({
-                              ...prev,
-                              customImpression: e.target.value,
-                            }))
-                          }
-                          placeholder="Short diagnosis line"
-                          className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
-                        />
-                      </div>
+                    </button>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={!state.customFinding.trim()}
-                          onClick={() => handleSavePreset(organ, state)}
-                          className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:border-teal-600 hover:text-teal-800 disabled:opacity-40 cursor-pointer"
-                        >
-                          {savedPresetOrganId === organ.id ? (
-                            <>
-                              <Check className="h-3 w-3 text-teal-700" />
-                              Saved Preset
-                            </>
-                          ) : (
-                            <>
-                              <BookmarkPlus className="h-3 w-3" />
-                              Save to My Presets
-                            </>
-                          )}
-                        </button>
+                    {customOpen && (
+                      <div className="mt-2 grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-lg bg-white/90 p-2.5 ring-1 ring-slate-200/80">
+                        <div className="sm:col-span-7">
+                          <label
+                            htmlFor={`custom-finding-${organ.id}`}
+                            className="block text-[11px] font-semibold text-slate-500 mb-1"
+                          >
+                            Custom Finding (optional)
+                          </label>
+                          <textarea
+                            id={`custom-finding-${organ.id}`}
+                            rows={2}
+                            value={state.customFinding}
+                            onChange={(e) =>
+                              onUpdateOrgan(organ.id, (prev) => ({
+                                ...prev,
+                                customFinding: e.target.value,
+                              }))
+                            }
+                            placeholder={`Type custom abnormal finding for ${organ.label}...`}
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-5 flex flex-col justify-between gap-1.5">
+                          <div>
+                            <label
+                              htmlFor={`custom-imp-${organ.id}`}
+                              className="block text-[11px] font-semibold text-slate-500 mb-1"
+                            >
+                              Custom Diagnosis / Impression
+                            </label>
+                            <input
+                              id={`custom-imp-${organ.id}`}
+                              type="text"
+                              value={state.customImpression}
+                              onChange={(e) =>
+                                onUpdateOrgan(organ.id, (prev) => ({
+                                  ...prev,
+                                  customImpression: e.target.value,
+                                }))
+                              }
+                              placeholder="Short diagnosis line"
+                              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
+                            />
+                          </div>
 
-                        <button
-                          type="button"
-                          disabled={
-                            !isOnline ||
-                            !state.customFinding.trim() ||
-                            polishingOrganId === organ.id
-                          }
-                          onClick={() => handlePolishCustom(organ, state)}
-                          title={
-                            isOnline
-                              ? 'Polish custom finding into international radiology phrasing'
-                              : 'Offline — AI Polish unavailable'
-                          }
-                          className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-xs font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-40 cursor-pointer"
-                        >
-                          <Sparkles className="h-3 w-3" />
-                          {polishingOrganId === organ.id ? 'Polishing...' : 'AI Polish'}
-                        </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={!state.customFinding.trim()}
+                              onClick={() => handleSavePreset(organ, state)}
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 hover:border-teal-600 hover:text-teal-800 disabled:opacity-40 cursor-pointer"
+                            >
+                              {savedPresetOrganId === organ.id ? (
+                                <>
+                                  <Check className="h-3 w-3 text-teal-700" aria-hidden="true" />
+                                  Saved Preset
+                                </>
+                              ) : (
+                                <>
+                                  <BookmarkPlus className="h-3 w-3" aria-hidden="true" />
+                                  Save to My Presets
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={
+                                !isOnline ||
+                                !state.customFinding.trim() ||
+                                polishingOrganId === organ.id
+                              }
+                              onClick={() => handlePolishCustom(organ, state)}
+                              title={
+                                isOnline
+                                  ? 'Polish custom finding into international radiology phrasing'
+                                  : 'Offline — AI Polish unavailable'
+                              }
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-40 cursor-pointer"
+                            >
+                              <Sparkles className="h-3 w-3" aria-hidden="true" />
+                              {polishingOrganId === organ.id ? 'Polishing...' : 'AI Polish'}
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               )}

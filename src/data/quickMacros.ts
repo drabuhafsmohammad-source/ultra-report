@@ -1,0 +1,578 @@
+import type {
+  BreastScanData,
+  KubPvrData,
+  PatientSex,
+  PostpartumData,
+  PregnancyBiometryData,
+  SelectedPresetInstance,
+} from '../types/usg';
+
+export interface QuickMacro {
+  id: string;
+  label: string;
+  description: string;
+  /** Optional patient sex to ensure sex-filtered organs (e.g. Prostate / Uterus) are visible */
+  requiredSex?: PatientSex;
+  /** Organ preset selections to activate; organs omitted remain Normal */
+  organs: Record<string, SelectedPresetInstance[]>;
+  kubPvr?: Partial<KubPvrData>;
+  pregnancy?: Partial<PregnancyBiometryData>;
+  postpartum?: Partial<PostpartumData>;
+  breast?: Partial<BreastScanData>;
+  adviceList?: string[];
+}
+
+export const QUICK_MACROS_BY_TEMPLATE: Record<string, QuickMacro[]> = {
+  whole_abdomen: [
+    {
+      id: 'wa_all_normal',
+      label: 'All Normal',
+      description: 'Reset all Whole Abdomen organs to normal',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'wa_fatty_1',
+      label: 'Fatty Liver Gr-I',
+      description: 'Grade I fatty liver, all other organs normal',
+      organs: {
+        liver: [
+          {
+            presetId: 'liver_fatty',
+            values: { liverSize: 'normal in size', grade: 'Grade I' },
+          },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.', 'Correlate with LFT and fasting lipid profile.'],
+    },
+    {
+      id: 'wa_fatty_2',
+      label: 'Fatty Liver Gr-II',
+      description: 'Grade II fatty liver, all other organs normal',
+      organs: {
+        liver: [
+          {
+            presetId: 'liver_fatty',
+            values: { liverSize: 'normal in size', grade: 'Grade II' },
+          },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.', 'Correlate with LFT and fasting lipid profile.'],
+    },
+    {
+      id: 'wa_cholelithiasis',
+      label: 'Cholelithiasis',
+      description: 'Single gallstone (12 mm), all other organs normal',
+      organs: {
+        gall_bladder: [
+          {
+            presetId: 'gb_stone',
+            values: { count: 'single', size: '12' },
+          },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'wa_bph_pvr',
+      label: 'BPH + PVR',
+      description: 'Grade I prostatomegaly with significant post-void residual urine',
+      requiredSex: 'Male',
+      organs: {
+        prostate: [
+          {
+            presetId: 'pros_prostatomegaly',
+            values: { grade: 'Grade I', size: '38' },
+          },
+        ],
+        urinary_bladder: [
+          {
+            presetId: 'ub_pvr',
+            values: { size: '85' },
+          },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.', 'Urine R/M/E & C/S correlation is advised.'],
+    },
+  ],
+  kub_pvr: [
+    {
+      id: 'kub_normal',
+      label: 'All Normal',
+      description: 'Normal KUB study with insignificant PVR',
+      organs: {},
+      kubPvr: { preVoidMl: '320', postVoidMl: '15' },
+      adviceList: [],
+    },
+    {
+      id: 'kub_bph_pvr',
+      label: 'BPH + Signif. PVR',
+      description: 'Grade II prostatomegaly with significant residual urine',
+      requiredSex: 'Male',
+      organs: {
+        kub_prostate: [{ presetId: 'kub_pros_g2', values: { weight: '52' } }],
+      },
+      kubPvr: { preVoidMl: '380', postVoidMl: '110' },
+      adviceList: ['Clinical correlation is advised.', 'Urine R/M/E & C/S correlation is advised.'],
+    },
+    {
+      id: 'kub_rt_stone_hdn',
+      label: 'Rt Renal Stone + HDN',
+      description: 'Right lower pole calculus with mild hydronephrosis',
+      organs: {
+        right_kidney: [
+          { presetId: 'rk_stone', values: { pole: 'lower pole', size: '7' } },
+          { presetId: 'rk_hdn', values: { grade: 'Mild' } },
+        ],
+      },
+      kubPvr: { preVoidMl: '', postVoidMl: '' },
+      adviceList: ['Clinical correlation is advised.', 'Urine R/M/E & C/S correlation is advised.'],
+    },
+    {
+      id: 'kub_cystitis',
+      label: 'Cystitis',
+      description: 'Cystitis with thickened bladder wall',
+      organs: {
+        kub_bladder: [{ presetId: 'kub_cystitis', values: {} }],
+      },
+      adviceList: ['Urine R/M/E & C/S correlation is advised.'],
+    },
+  ],
+  lower_abdomen: [
+    {
+      id: 'la_normal',
+      label: 'All Normal',
+      description: 'Normal pelvic / lower abdomen study',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'la_fibroid',
+      label: 'Fibroid Uterus',
+      description: 'Intramural uterine fibroid, rest normal',
+      requiredSex: 'Female',
+      organs: {
+        la_uterus: [{ presetId: 'la_fibroid', values: { size: '3.4' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'la_pcod',
+      label: 'Bilateral PCOD',
+      description: 'Bilateral polycystic ovarian morphology',
+      requiredSex: 'Female',
+      organs: {
+        la_right_ovary: [{ presetId: 'la_ro_pco', values: {} }],
+        la_left_ovary: [{ presetId: 'la_lo_pco', values: {} }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'la_appendicitis',
+      label: 'Acute Appendicitis',
+      description: 'Acute appendicitis in RIF',
+      organs: {
+        la_pod_rif: [{ presetId: 'la_appendicitis', values: { diam: '8.5' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+  ],
+  early_pregnancy: [
+    {
+      id: 'ep_normal',
+      label: 'Normal 1st Trimester',
+      description: 'Live early intrauterine pregnancy with regular FHR',
+      requiredSex: 'Female',
+      organs: {},
+      pregnancy: {
+        cardiacActivity: 'Present',
+        fhrBpm: '',
+        yolkSac: 'Visualized, normal',
+      },
+      adviceList: [],
+    },
+    {
+      id: 'ep_sch',
+      label: 'Subchorionic Bleed',
+      description: 'Live pregnancy with subchorionic hemorrhage',
+      requiredSex: 'Female',
+      organs: {
+        ep_gsac: [{ presetId: 'ep_sch', values: { size: '2.4 x 1.1' } }],
+      },
+      pregnancy: { cardiacActivity: 'Present', fhrBpm: '148' },
+      adviceList: ['Obstetrician review is advised.', 'Follow-up scan after 2 weeks.'],
+    },
+    {
+      id: 'ep_missed',
+      label: 'Missed Abortion',
+      description: 'Early embryonic demise with absent cardiac activity',
+      requiredSex: 'Female',
+      organs: {
+        ep_gsac: [{ presetId: 'ep_missed', values: { size: '12', ga: '7 wks 3 days' } }],
+      },
+      pregnancy: { cardiacActivity: 'Absent', fhrBpm: '' },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+    {
+      id: 'ep_blighted',
+      label: 'Blighted Ovum',
+      description: 'Empty gestational sac without fetal pole',
+      requiredSex: 'Female',
+      organs: {
+        ep_gsac: [{ presetId: 'ep_blighted', values: { size: '26' } }],
+      },
+      pregnancy: { cardiacActivity: 'Absent', fhrBpm: '' },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+  ],
+  pregnancy_profile: [
+    {
+      id: 'pp_normal_2_3',
+      label: 'Normal 2nd/3rd Trimester',
+      description: 'Single live cephalic fetus, upper placenta, adequate liquor',
+      requiredSex: 'Female',
+      organs: {},
+      pregnancy: {
+        isTwin: false,
+        fetalNumber: 'Single',
+        presentation: 'Cephalic',
+        fetalMovements: 'Present / Active',
+        cardiacActivity: 'Present',
+        fhrBpm: '',
+        placentaSite: 'Anterior',
+        placentaGrade: '',
+        placentaLowerEdge: '',
+        liquorVolume: 'Adequate',
+      },
+      adviceList: [],
+    },
+    {
+      id: 'pp_twin_dcda',
+      label: 'Normal Twin (DCDA)',
+      description: 'Live DCDA twin gestation with both fetuses normal',
+      requiredSex: 'Female',
+      organs: {},
+      pregnancy: {
+        isTwin: true,
+        fetalNumber: 'Twin',
+        twinChorionicity: 'DCDA',
+        presentation: 'Cephalic',
+        fhrBpm: '',
+        placentaSite: 'Anterior',
+        placentaGrade: '',
+        placentaLowerEdge: '',
+        liquorVolume: 'Adequate',
+      },
+      adviceList: [],
+    },
+    {
+      id: 'pp_oligo',
+      label: 'Oligohydramnios',
+      description: 'Reduced amniotic fluid (AFI 4.5 cm)',
+      requiredSex: 'Female',
+      organs: {
+        pp_liquor: [{ presetId: 'pp_oligo', values: { grade: 'Moderate' } }],
+      },
+      pregnancy: {
+        liquorVolume: 'Reduced (Oligohydramnios)',
+        afiCm: '4.5',
+        sdpCm: '1.8',
+      },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+    {
+      id: 'pp_previa',
+      label: 'Placenta Previa',
+      description: 'Low-lying placenta near internal cervical os',
+      requiredSex: 'Female',
+      organs: {
+        pp_placenta: [{ presetId: 'pp_previa', values: { type: 'Low-lying', distance: '12' } }],
+      },
+      pregnancy: {
+        placentaLowerEdge: 'Low-lying',
+      },
+      adviceList: ['Obstetrician review is advised.', 'Follow-up scan after 4–6 weeks.'],
+    },
+  ],
+  whole_abdomen_pregnancy: [
+    {
+      id: 'wap_normal',
+      label: 'All Normal + Live Pregnancy',
+      description: 'Normal abdominal organs with live intrauterine pregnancy',
+      requiredSex: 'Female',
+      organs: {},
+      pregnancy: {
+        isTwin: false,
+        fetalNumber: 'Single',
+        presentation: 'Cephalic',
+        fetalMovements: 'Present / Active',
+        cardiacActivity: 'Present',
+        fhrBpm: '',
+        placentaSite: 'Anterior',
+        placentaGrade: '',
+        placentaLowerEdge: '',
+        liquorVolume: 'Adequate',
+      },
+      adviceList: [],
+    },
+    {
+      id: 'wap_fatty_1',
+      label: 'Fatty Liver Gr-I',
+      description: 'Grade I fatty liver with live intrauterine pregnancy',
+      requiredSex: 'Female',
+      organs: {
+        liver: [
+          {
+            presetId: 'liver_fatty',
+            values: { liverSize: 'normal in size', grade: 'Grade I' },
+          },
+        ],
+      },
+      adviceList: [
+        'Obstetrician review is advised.',
+        'Correlate with LFT and fasting lipid profile.',
+      ],
+    },
+    {
+      id: 'wap_cholelithiasis',
+      label: 'Cholelithiasis',
+      description: 'Gallbladder calculus with live intrauterine pregnancy',
+      requiredSex: 'Female',
+      organs: {
+        gall_bladder: [{ presetId: 'gb_stone', values: { count: 'single', size: '12' } }],
+      },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+    {
+      id: 'wap_rt_hdn',
+      label: 'Rt Hydronephrosis',
+      description: 'Mild right hydronephrosis in pregnancy, rest normal',
+      requiredSex: 'Female',
+      organs: {
+        kidneys: [{ presetId: 'kid_hdn', values: { grade: 'Mild', side: 'Right' } }],
+      },
+      adviceList: ['Obstetrician review is advised.', 'Urine R/M/E & C/S correlation is advised.'],
+    },
+    {
+      id: 'wap_oligo',
+      label: 'Oligohydramnios',
+      description: 'Reduced amniotic fluid (AFI 4.5 cm) with normal abdomen',
+      requiredSex: 'Female',
+      organs: {
+        pp_liquor: [{ presetId: 'pp_oligo', values: { grade: 'Moderate' } }],
+      },
+      pregnancy: {
+        liquorVolume: 'Reduced (Oligohydramnios)',
+        afiCm: '4.5',
+      },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+  ],
+  postpartum: [
+    {
+      id: 'post_normal',
+      label: 'Normal Postpartum',
+      description: 'Normal involuting uterus, no retained products',
+      requiredSex: 'Female',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'post_rpoc',
+      label: 'RPOC',
+      description: 'Retained products of conception in endometrial cavity',
+      requiredSex: 'Female',
+      organs: {
+        post_endometrium: [{ presetId: 'post_rpoc', values: { size: '3.2 x 2.1' } }],
+      },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+    {
+      id: 'post_lscs_hematoma',
+      label: 'LSCS Bladder Flap Hematoma',
+      description: 'Post-LSCS collection anterior to lower uterine segment',
+      requiredSex: 'Female',
+      postpartum: { deliveryMode: 'Post-LSCS' },
+      organs: {
+        post_lscs_scar: [{ presetId: 'post_bladder_flap', values: { size: '4.8 x 3.2' } }],
+      },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+  ],
+  thyroid: [
+    {
+      id: 'th_normal',
+      label: 'All Normal',
+      description: 'Normal thyroid gland & cervical lymph nodes',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'th_solitary_tr3',
+      label: 'Solitary Nodule (TR3)',
+      description: 'Right lobe hypoechoic solid nodule (TI-RADS 3)',
+      organs: {
+        th_right: [
+          {
+            presetId: 'th_nodule',
+            values: {
+              side: 'Right',
+              size: '14 x 10',
+              composition: 'Solid',
+              echogenicity: 'Hypoechoic',
+              tirads: 'TR3',
+            },
+          },
+        ],
+      },
+      adviceList: ['Correlate with thyroid function tests (TSH, FT4).'],
+    },
+    {
+      id: 'th_mng_macro',
+      label: 'Multinodular Goiter',
+      description: 'Bilaterally enlarged thyroid with multiple nodules',
+      organs: {
+        th_right: [{ presetId: 'th_mng', values: { size: '18', side: 'Right' } }],
+      },
+      adviceList: ['Correlate with thyroid function tests (TSH, FT4).'],
+    },
+    {
+      id: 'th_thyroiditis_macro',
+      label: 'Diffuse Thyroiditis',
+      description: 'Hashimoto / diffuse heterogeneous thyroiditis',
+      organs: {
+        th_right: [{ presetId: 'th_thyroiditis', values: { sizeStatus: 'diffusely enlarged' } }],
+      },
+      adviceList: ['Correlate with thyroid function tests (TSH, FT4).'],
+    },
+  ],
+  breast: [
+    {
+      id: 'br_normal',
+      label: 'Normal BI-RADS 1',
+      description: 'Normal breast parenchyma & axillae (BI-RADS 1)',
+      requiredSex: 'Female',
+      organs: {},
+      breast: { birads: 'BI-RADS 1: Negative' },
+      adviceList: [],
+    },
+    {
+      id: 'br_fa',
+      label: 'Fibroadenoma (BI-RADS 2)',
+      description: 'Benign-appearing fibroadenoma in right breast',
+      requiredSex: 'Female',
+      organs: {
+        br_parenchyma: [
+          { presetId: 'br_fibroadenoma', values: { side: 'Right', clock: "2 o'clock", size: '18 x 11' } },
+        ],
+      },
+      breast: { birads: 'BI-RADS 2: Benign' },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'br_fcc',
+      label: 'Fibrocystic Change',
+      description: 'Bilateral fibrocystic breast changes (BI-RADS 2)',
+      requiredSex: 'Female',
+      organs: {
+        br_parenchyma: [{ presetId: 'br_fibrocystic', values: { side: 'Bilateral', size: '6' } }],
+      },
+      breast: { side: 'Bilateral', birads: 'BI-RADS 2: Benign' },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+  ],
+  scrotum: [
+    {
+      id: 'scr_normal',
+      label: 'All Normal',
+      description: 'Normal scrotum, testes & epididymides',
+      requiredSex: 'Male',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'scr_hydro',
+      label: 'Hydrocele',
+      description: 'Moderate right hydrocele',
+      requiredSex: 'Male',
+      organs: {
+        scr_sac: [{ presetId: 'scr_hydrocele', values: { grade: 'Moderate', side: 'Right' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'scr_vari',
+      label: 'Left Varicocele',
+      description: 'Left Grade II varicocele',
+      requiredSex: 'Male',
+      organs: {
+        scr_sac: [{ presetId: 'scr_varicocele', values: { size: '3.6', side: 'Left', grade: 'II' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'scr_epi_orch',
+      label: 'Epididymo-orchitis',
+      description: 'Right acute epididymo-orchitis',
+      requiredSex: 'Male',
+      organs: {
+        scr_testes: [{ presetId: 'scr_epididymo_orchitis', values: { side: 'Right' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+  ],
+  soft_tissue: [
+    {
+      id: 'st_normal',
+      label: 'Normal Scan',
+      description: 'Normal superficial soft tissue layers',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'st_lip',
+      label: 'Lipoma',
+      description: 'Subcutaneous lipoma at examined site',
+      organs: {
+        st_findings: [{ presetId: 'st_lipoma', values: { size: '3.4 x 1.2', site: 'examined region' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'st_seb',
+      label: 'Sebaceous Cyst',
+      description: 'Epidermoid / sebaceous cyst',
+      organs: {
+        st_findings: [
+          { presetId: 'st_sebaceous', values: { size: '18 x 12', site: 'examined region', tract: 'without' } },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'st_abs',
+      label: 'Abscess / Collection',
+      description: 'Localized subcutaneous abscess / fluid collection',
+      organs: {
+        st_findings: [
+          { presetId: 'st_abscess', values: { size: '3.5 x 2.1', vol: '12', site: 'examined region' } },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+  ],
+};
+
+export function getMacrosForTemplate(templateId: string): QuickMacro[] {
+  return (
+    QUICK_MACROS_BY_TEMPLATE[templateId] ?? [
+      {
+        id: 'custom_all_normal',
+        label: 'All Normal',
+        description: 'Reset all organs in this template to normal',
+        organs: {},
+        adviceList: [],
+      },
+    ]
+  );
+}

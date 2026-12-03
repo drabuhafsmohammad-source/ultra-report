@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { X, Search, Edit2, Copy, Printer, Trash2, FileText } from 'lucide-react';
 import type { SavedReportRecord } from '../types/usg';
 import { formatDisplayDate } from '../utils/biometry';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface HistoryModalProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'completed' | 'draft'>('completed');
   const [query, setQuery] = useState('');
+  const [pendingDeleteRecord, setPendingDeleteRecord] = useState<SavedReportRecord | null>(null);
 
   const completedCount = useMemo(
     () => reports.filter((r) => r.status === 'completed').length,
@@ -212,7 +214,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                   <button
                     type="button"
                     aria-label={`Delete report for ${rec.patient.name || 'Unnamed Patient'}`}
-                    onClick={() => onDeleteReport(rec.id)}
+                    onClick={() => setPendingDeleteRecord(rec)}
                     className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -223,6 +225,22 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteRecord)}
+        title="Delete Saved Report?"
+        message={`Are you sure you want to permanently remove the ${pendingDeleteRecord?.templateName || 'report'} for ${pendingDeleteRecord?.patient.name.trim() || 'Unnamed Patient'}?`}
+        confirmLabel="Yes, Delete"
+        cancelLabel="No, Keep"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDeleteRecord) {
+            onDeleteReport(pendingDeleteRecord.id);
+            setPendingDeleteRecord(null);
+          }
+        }}
+        onCancel={() => setPendingDeleteRecord(null)}
+      />
     </div>
   );
 };

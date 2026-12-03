@@ -11,7 +11,8 @@
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
+    background-color: #f1f5f9;
+    background-image: linear-gradient(135deg, #ecfeff 0%, #f8fafc 48%, #eef2ff 100%);
     color: #0f172a;
     color-scheme: light;
   }
@@ -47,6 +48,24 @@
 
 .clinical-scroll::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+.dark-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dark-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dark-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 3px;
+}
+
+.dark-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
 }
 
 /* Strict 1-Page A4 Sheet Styling */
@@ -140,5 +159,10 @@
     break-before: avoid !important;
     break-after: avoid !important;
     break-inside: avoid !important;
+  }
+
+  .a4-sheet * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }

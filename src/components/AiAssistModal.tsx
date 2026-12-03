@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Sparkles, WifiOff, Loader2 } from 'lucide-react';
+import { X, Sparkles, WifiOff, Loader2, ShieldAlert } from 'lucide-react';
 import type { OrganDefinition, PatientSex, ScanTemplate } from '../types/usg';
+import { parseLocalShorthand, type LocalParseResult } from '../utils/shorthandParser';
 
 export interface AiQuickFillUpdate {
   organId: string;
@@ -17,6 +18,8 @@ interface AiAssistModalProps {
   template: ScanTemplate;
   visibleOrgans: OrganDefinition[];
   patientSex: PatientSex;
+  scanDate: string;
+  onApplyLocalParse: (result: LocalParseResult) => void;
   onApplyQuickFill: (updates: AiQuickFillUpdate[], suggestedAdvice: string[]) => void;
 }
 
@@ -33,6 +36,8 @@ export const AiAssistModal: React.FC<AiAssistModalProps> = ({
   template,
   visibleOrgans,
   patientSex,
+  scanDate,
+  onApplyLocalParse,
   onApplyQuickFill,
 }) => {
   const [notes, setNotes] = useState('');
@@ -42,15 +47,43 @@ export const AiAssistModal: React.FC<AiAssistModalProps> = ({
   if (!isOpen) return null;
 
   const handleRunQuickFill = async () => {
-    if (!notes.trim() || !isOnline) return;
-    setLoading(true);
+    const trimmed = notes.trim();
+    if (!trimmed) return;
     setError('');
+
+    // Zero-latency local shorthand parse first (0ms, 0 API quota)
+    const local = parseLocalShorthand({
+      input: trimmed,
+      template,
+      visibleOrgans,
+      patientSex,
+      scanDate,
+    });
+    if (local.confident) {
+      onApplyLocalParse(local);
+      setNotes('');
+      onClose();
+      return;
+    }
+
+    if (!isOnline) {
+      if (local.matched) {
+        onApplyLocalParse(local);
+        setNotes('');
+        onClose();
+      } else {
+        setError('Offline mode: unrecognized shorthand. Use standard abbreviations like "fl2 gs12" or Quick Macros.');
+      }
+      return;
+    }
+
+    setLoading(true);
     try {
       const resp = await fetch('/api/ai/quick-fill', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          notes: notes.trim(),
+          notes: trimmed,
           templateName: template.name,
           patientSex,
           organs: visibleOrgans.map((o) => ({
@@ -73,7 +106,7 @@ export const AiAssistModal: React.FC<AiAssistModalProps> = ({
       setNotes('');
       onClose();
     } catch {
-      setError('Network error while connecting to AI Assist. Core reporting works 100% offline.');
+      setError('Network error while connecting to AI Assist. Core reporting and local shorthand work 100% offline.');
     } finally {
       setLoading(false);
     }
@@ -117,6 +150,16 @@ export const AiAssistModal: React.FC<AiAssistModalProps> = ({
               <p className="text-xs text-slate-600 leading-relaxed">
                 Type rough shorthand notes for <strong>{template.name}</strong>. AI maps abnormal findings and measurements to structured organ fields and updates the impression automatically.
               </p>
+
+              <div
+                role="note"
+                className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" aria-hidden="true" />
+                <span>
+                  <strong>Patient Privacy Guard:</strong> Do not enter patient names, phone numbers, addresses, or Ref/IDs in AI notes. Enter only anonymized ultrasound findings and measurements.
+                </span>
+              </div>
 
               <div>
                 <label htmlFor="ai-rough-notes" className="block text-xs font-semibold text-slate-700 mb-1.5">
