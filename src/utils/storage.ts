@@ -334,7 +334,7 @@ function getSeedReports(settings: AppSettings): SavedReportRecord[] {
     {
       ...base2,
       status: 'completed',
-      templateName: 'USG of Pregnancy Profile (2nd & 3rd Trimester)',
+      templateName: 'USG of Pregnancy Profile',
       impressionPreview: 'Single live intrauterine pregnancy of about 31 wks 1 day with cephalic presentation.',
       createdAt: nowIso,
       updatedAt: nowIso,

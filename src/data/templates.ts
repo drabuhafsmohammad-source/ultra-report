@@ -1864,7 +1864,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
   },
   {
     id: 'early_pregnancy',
-    name: 'USG of Early Pregnancy (1st Trimester / Dating Scan)',
+    name: 'USG of Early Pregnancy',
     shortTitle: 'Early Pregnancy',
     category: 'Obstetrics',
     kind: 'early_pregnancy',
@@ -2279,7 +2279,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
   },
   {
     id: 'pregnancy_profile',
-    name: 'USG of Pregnancy Profile (2nd & 3rd Trimester)',
+    name: 'USG of Pregnancy Profile',
     shortTitle: 'Pregnancy Profile',
     category: 'Obstetrics',
     kind: 'pregnancy_profile',
