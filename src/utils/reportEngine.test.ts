@@ -1349,35 +1349,66 @@ test('Low-lying / prolapsed uterus and new gynecological pathologies render clea
 });
 
 
-test('Early Pregnancy separates Abortion section, omits EDD on fetal demise, and handles indeterminate viability', () => {
+test('Standalone Abortion template separates pregnancy loss from Early Pregnancy, omits EDD on demise, and handles indeterminate viability', () => {
   const ep = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'early_pregnancy')!;
   const organs = getVisibleOrgans(ep, 'Female');
-  const epAbortion = organs.find((o) => o.id === 'ep_abortion')!;
+  assert.equal(organs.find((o) => o.id === 'ep_abortion'), undefined, 'ep_abortion must not sit inside early_pregnancy');
   const epEmbryo = organs.find((o) => o.id === 'ep_embryo')!;
-  assert.ok(epAbortion, 'Expected ep_abortion organ row in early_pregnancy');
   assert.equal(epEmbryo.sizePlaceholder, undefined, 'ep_embryo should not duplicate CRL input');
 
-  // Normal state: ep_abortion stays hidden (empty text)
-  const normalAbortion = renderOrganEntry(ep.id, epAbortion, undefined, [], emptyPreg);
-  assert.equal(normalAbortion.isAbnormal, false);
-  assert.equal(normalAbortion.classicText, '');
+  // Standalone abortion_loss template in Obstetrics dropdown
+  const ab = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'abortion_loss')!;
+  assert.ok(ab, 'Expected standalone abortion_loss template');
+  assert.equal(ab.category, 'Obstetrics');
+  const abOrgans = getVisibleOrgans(ab, 'Female');
+  const abUterus = abOrgans.find((o) => o.id === 'ab_uterus')!;
+  const abCervix = abOrgans.find((o) => o.id === 'ab_cervix')!;
+  assert.ok(abUterus && abCervix);
 
-  // Missed abortion on ep_abortion reads CRL from pregnancy biometry and suppresses live summary
-  const missedRendered = renderOrganEntry(
-    ep.id,
-    epAbortion,
+  const abRendered = renderOrganEntry(
+    ab.id,
+    abUterus,
     {
       status: 'abnormal',
       measurement: '',
-      selectedPresets: [{ presetId: 'ep_missed', values: {} }],
+      selectedPresets: [{ presetId: 'ab_rpoc', values: { size: '22' } }],
       customFinding: '',
       customImpression: '',
     },
     [],
-    { ...emptyPreg, crlMm: '14', cardiacActivity: 'Absent' }
+    emptyPreg
   );
-  assert.ok(missedRendered.classicText.includes('CRL: 14 mm'));
-  assert.ok(missedRendered.classicText.includes('Fetal cardiac activity is absent.'));
+  assert.equal(abRendered.isAbnormal, true);
+  assert.ok(abRendered.classicText.includes('22 mm'));
+  assert.ok(abRendered.impressionItems[0]?.includes('Incomplete abortion'));
+
+  const abImp = generateAutoImpression({
+    template: ab,
+    visibleOrgans: abOrgans,
+    organStates: {
+      ab_uterus: {
+        status: 'abnormal',
+        measurement: '',
+        selectedPresets: [{ presetId: 'ab_rpoc', values: { size: '22' } }],
+        customFinding: '',
+        customImpression: '',
+      },
+      ab_cervix: {
+        status: 'abnormal',
+        measurement: '',
+        selectedPresets: [{ presetId: 'ab_os_open', values: { size: '12' } }],
+        customFinding: '',
+        customImpression: '',
+      },
+    },
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: emptyPreg,
+    scanDate: '2026-05-01',
+  });
+  assert.equal(abImp.isNormal, false);
+  assert.ok(abImp.formattedText.includes('Incomplete abortion'));
+  assert.ok(abImp.formattedText.includes('Dilated internal cervical os'));
 
   // Indeterminate viability presets (not confirmed blighted ovum)
   const noPoleImp = generateAutoImpression({
@@ -1422,4 +1453,65 @@ test('Early Pregnancy separates Abortion section, omits EDD on fetal demise, and
   });
   assert.ok(demiseImp.formattedText.includes('non-viable'));
   assert.ok(!demiseImp.formattedText.includes('EDD:'));
+});
+
+test('Non-cephalic fetal presentation is flagged abnormal in Findings and Impression', () => {
+  const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
+  const ppOrgans = getVisibleOrgans(pp, 'Female');
+  const ppPres = ppOrgans.find((o) => o.id === 'pp_presentation')!;
+  assert.ok(ppPres);
+
+  const cephalicEntry = renderOrganEntry(pp.id, ppPres, undefined, [], {
+    ...emptyPreg,
+    presentation: 'Cephalic',
+  });
+  assert.equal(cephalicEntry.isAbnormal, false);
+
+  const cephalicImp = generateAutoImpression({
+    template: pp,
+    visibleOrgans: ppOrgans,
+    organStates: {},
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: { ...emptyPreg, bpdMm: '84', hcMm: '305', acMm: '295', flMm: '65', presentation: 'Cephalic' },
+    scanDate: '2026-05-01',
+  });
+  assert.equal(cephalicImp.isNormal, true);
+
+  for (const pres of ['Breech', 'Transverse', 'Oblique', 'Variable'] as const) {
+    const abnormalEntry = renderOrganEntry(pp.id, ppPres, undefined, [], {
+      ...emptyPreg,
+      presentation: pres,
+    });
+    assert.equal(abnormalEntry.isAbnormal, true, `Expected ${pres} presentation to be abnormal`);
+
+    const abnormalImp = generateAutoImpression({
+      template: pp,
+      visibleOrgans: ppOrgans,
+      organStates: {},
+      customPresets: [],
+      kubPvr: { preVoidMl: '', postVoidMl: '' },
+      pregnancy: { ...emptyPreg, bpdMm: '84', hcMm: '305', acMm: '295', flMm: '65', presentation: pres },
+      scanDate: '2026-05-01',
+    });
+    assert.equal(abnormalImp.isNormal, false, `Expected Impression isNormal: false for ${pres}`);
+    assert.ok(abnormalImp.formattedText.toLowerCase().includes(pres.toLowerCase()));
+  }
+
+  // Twin presentation: both Cephalic -> normal; either non-cephalic -> abnormal
+  const twinBothCeph = renderOrganEntry(pp.id, ppPres, undefined, [], {
+    ...emptyPreg,
+    isTwin: true,
+    presentation: 'Cephalic',
+    twinB: { ...emptyPreg.twinB, presentation: 'Cephalic' },
+  });
+  assert.equal(twinBothCeph.isAbnormal, false);
+
+  const twinOneBreech = renderOrganEntry(pp.id, ppPres, undefined, [], {
+    ...emptyPreg,
+    isTwin: true,
+    presentation: 'Cephalic',
+    twinB: { ...emptyPreg.twinB, presentation: 'Breech' },
+  });
+  assert.equal(twinOneBreech.isAbnormal, true);
 });

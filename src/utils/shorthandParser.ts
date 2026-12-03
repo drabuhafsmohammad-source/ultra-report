@@ -127,7 +127,7 @@ function splitClauses(raw: string): string[] {
   const modifierWords =
     '(?:rt|lt|r|l|right|left|bilateral|bilat|both|mild|minimal|moderate|mod|severe|gross|marked|acute|chronic|single|multiple|few|simple|early|complete|marginal|low[\\s-]*lying|(?:ir)?regular|g(?:r(?:ade)?)?[\\s.-]*(?:[123]|i{1,3})|(?:1st|2nd|3rd|i{1,3})\\s*grade)';
   const pathologyStarts =
-    '(?:fl\\s*[123]?\\b|fatty\\s+liver|steatosis|hepatomegaly|hm\\s+\\d|cld|cirrhosis|liver\\s+(?:cyst|abscess|hemangioma)|gs\\s*\\d+|gall\\s*stone|cholelithiasis|gb\\s+(?:stone|sludge|polyp)|sludge|cholecystitis|splenomegaly|sm\\s+\\d|renal\\s+(?:stone|cyst|calcul)|kidney\\s+(?:stone|cyst|calcul)|cortical\\s+cyst|hdn|hydronephrosis|hun|rpd|cystitis|vesical|bladder\\s+stone|pvr|pre\\s*(?:void|\\d+)|bph|prostatomegaly|prostate|fibroid|myoma|adenomyosis|bulky\\s+uterus|ovarian\\s+cyst|pcod|pcos|ascites|pleural\\s+effusion|appendicitis|pod\\s+fluid|crl|msd|gsd|bpd|hc|ac|fl\\s+\\d{2}|fhr|afi|sdp|oligo(?:hydramnios)?|poly(?:hydramnios)?|previa|nuchal\\s+cord|iugr|fgr|missed\\s+abortion|blighted\\s+ovum|sch|subchorionic|rpoc|ectopic|molar|mng|thyroiditis|hashimoto|colloid\\s+cyst|thyroid\\s+nodule|fibroadenoma|fibrocystic|mastitis|gynecomastia|hydrocele|varicocele|epididymo|torsion|lipoma|sebaceous|ganglion)';
+    '(?:fl\\s*[123]?\\b|fatty\\s+liver|steatosis|hepatomegaly|hm\\s+\\d|cld|cirrhosis|liver\\s+(?:cyst|abscess|hemangioma)|gs\\s*\\d+|gall\\s*stone|cholelithiasis|gb\\s+(?:stone|sludge|polyp)|sludge|cholecystitis|splenomegaly|sm\\s+\\d|renal\\s+(?:stone|cyst|calcul)|kidney\\s+(?:stone|cyst|calcul)|cortical\\s+cyst|hdn|hydronephrosis|hun|rpd|cystitis|vesical|bladder\\s+stone|pvr|pre\\s*(?:void|\\d+)|bph|prostatomegaly|prostate|fibroid|myoma|adenomyosis|bulky\\s+uterus|ovarian\\s+cyst|pcod|pcos|ascites|pleural\\s+effusion|appendicitis|pod\\s+fluid|crl|msd|gsd|bpd|hc|ac|fl\\s+\\d{2}|fhr|afi|sdp|oligo(?:hydramnios)?|poly(?:hydramnios)?|previa|nuchal\\s+cord|iugr|fgr|(?:missed|complete|incomplete|inevitable|septic|threatened)\\s+(?:abortion|miscarriage)|blighted\\s+ovum|anembryonic|open\\s+(?:internal\\s+)?os|dilated\\s+os|sch|subchorionic|rpoc|ectopic|molar|mng|thyroiditis|hashimoto|colloid\\s+cyst|thyroid\\s+nodule|fibroadenoma|fibrocystic|mastitis|gynecomastia|hydrocele|varicocele|epididymo|torsion|lipoma|sebaceous|ganglion)';
   const tokenBoundary = new RegExp(
     `(?<!\\b${modifierWords}\\s+)(?=\\b(?:${modifierWords}\\s+)*${pathologyStarts}\\b)`,
     'gi'
@@ -978,6 +978,8 @@ export function parseLocalShorthand(params: {
         handled = pushPreset('la_pod_rif', 'la_pod_fluid', { grade }, 'Free Fluid in POD');
       } else if (hasOrgan('ep_adnexa')) {
         handled = pushPreset('ep_adnexa', 'ep_pod_fluid', { grade }, 'Free Fluid in POD');
+      } else if (hasOrgan('ab_adnexa')) {
+        handled = pushPreset('ab_adnexa', 'ab_pod_fluid', { grade }, 'Free Fluid in POD');
       }
     } else if (/\b(?:mesenteric\s+lymphaden(?:itis|opathy)?|mln)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
@@ -1061,47 +1063,91 @@ export function parseLocalShorthand(params: {
     } else if (hasOrgan('ep_embryo') && /\b(?:no\s+cardiac|cardiac(?:\s+activity)?\s+not\s+(?:seen|detected)|indeterminate\s+viability)\b/i.test(lower)) {
       handled = pushPreset('ep_embryo', 'ep_no_cardiac_early', {}, 'Cardiac Activity Not Seen (Indeterminate)');
       suggestedAdvice.add('Follow-up scan after 2 weeks.');
-    } else if ((hasOrgan('ep_abortion') || hasOrgan('ep_gsac')) && /\bmissed\s+(?:abortion|miscarriage)\b/i.test(lower)) {
+    } else if ((hasOrgan('ab_uterus') || hasOrgan('ep_abortion') || hasOrgan('ep_gsac')) && /\bmissed\s+(?:abortion|miscarriage)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
       const gaDays = num ? crlMmToGaDays(parseFloat(num)) : null;
       const gaStr = gaDays !== null ? formatGaDays(gaDays) : '';
-      if (num) pregnancyUpdate.crlMm = num;
-      pregnancyUpdate.cardiacActivity = 'Absent';
-      pregnancyUpdate.fhrBpm = '';
-      const abortionOrgan = hasOrgan('ep_abortion') ? 'ep_abortion' : 'ep_gsac';
-      handled = pushPreset(
-        abortionOrgan,
-        'ep_missed',
-        { ...(num ? { size: num } : {}), ...(gaStr ? { ga: gaStr } : {}) },
-        'Missed Abortion'
-      );
+      if (hasOrgan('ab_uterus')) {
+        handled = pushPreset(
+          'ab_uterus',
+          'ab_missed',
+          { ...(num ? { size: num } : {}), ...(gaStr ? { ga: gaStr } : {}) },
+          'Missed Abortion'
+        );
+      } else {
+        if (num) pregnancyUpdate.crlMm = num;
+        pregnancyUpdate.cardiacActivity = 'Absent';
+        pregnancyUpdate.fhrBpm = '';
+        const abortionOrgan = hasOrgan('ep_abortion') ? 'ep_abortion' : 'ep_gsac';
+        handled = pushPreset(
+          abortionOrgan,
+          'ep_missed',
+          { ...(num ? { size: num } : {}), ...(gaStr ? { ga: gaStr } : {}) },
+          'Missed Abortion'
+        );
+      }
       suggestedAdvice.add('Obstetrician review is advised.');
-    } else if ((hasOrgan('ep_abortion') || hasOrgan('ep_gsac')) && /\b(?:blighted\s+ovum|anembryonic)\b/i.test(lower)) {
+    } else if ((hasOrgan('ab_uterus') || hasOrgan('ep_abortion') || hasOrgan('ep_gsac')) && /\b(?:blighted\s+ovum|anembryonic)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
-      if (num) pregnancyUpdate.gsdMm = num;
-      pregnancyUpdate.cardiacActivity = 'Absent';
-      pregnancyUpdate.fhrBpm = '';
-      const abortionOrgan = hasOrgan('ep_abortion') ? 'ep_abortion' : 'ep_gsac';
-      handled = pushPreset(abortionOrgan, 'ep_blighted', num ? { size: num } : {}, 'Blighted Ovum');
+      if (hasOrgan('ab_uterus')) {
+        handled = pushPreset('ab_uterus', 'ab_blighted', num ? { size: num } : {}, 'Blighted Ovum');
+      } else {
+        if (num) pregnancyUpdate.gsdMm = num;
+        pregnancyUpdate.cardiacActivity = 'Absent';
+        pregnancyUpdate.fhrBpm = '';
+        const abortionOrgan = hasOrgan('ep_abortion') ? 'ep_abortion' : 'ep_gsac';
+        handled = pushPreset(abortionOrgan, 'ep_blighted', num ? { size: num } : {}, 'Blighted Ovum');
+      }
       suggestedAdvice.add('Obstetrician review is advised.');
-    } else if (hasOrgan('ep_abortion') && /\bcomplete\s+abortion\b/i.test(lower)) {
+    } else if ((hasOrgan('ab_uterus') || hasOrgan('ep_abortion')) && /\bcomplete\s+(?:abortion|miscarriage)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
-      pregnancyUpdate.cardiacActivity = 'Absent';
-      pregnancyUpdate.fhrBpm = '';
-      handled = pushPreset('ep_abortion', 'ep_complete_abortion', num ? { size: num } : {}, 'Complete Abortion');
+      if (hasOrgan('ab_uterus')) {
+        handled = pushPreset('ab_uterus', 'ab_complete', num ? { size: num } : {}, 'Complete Abortion');
+      } else {
+        pregnancyUpdate.cardiacActivity = 'Absent';
+        pregnancyUpdate.fhrBpm = '';
+        handled = pushPreset('ep_abortion', 'ep_complete_abortion', num ? { size: num } : {}, 'Complete Abortion');
+      }
       suggestedAdvice.add('Obstetrician review is advised.');
-    } else if (hasOrgan('ep_abortion') && /\binevitable\s+abortion\b/i.test(lower)) {
-      pregnancyUpdate.cardiacActivity = 'Absent';
-      pregnancyUpdate.fhrBpm = '';
-      handled = pushPreset('ep_abortion', 'ep_inevitable_abortion', {}, 'Inevitable Abortion');
+    } else if ((hasOrgan('ab_uterus') || hasOrgan('ep_abortion')) && /\binevitable\s+(?:abortion|miscarriage)\b/i.test(lower)) {
+      if (hasOrgan('ab_uterus')) {
+        handled = pushPreset('ab_uterus', 'ab_inevitable', {}, 'Inevitable Abortion');
+      } else {
+        pregnancyUpdate.cardiacActivity = 'Absent';
+        pregnancyUpdate.fhrBpm = '';
+        handled = pushPreset('ep_abortion', 'ep_inevitable_abortion', {}, 'Inevitable Abortion');
+      }
       suggestedAdvice.add('Obstetrician review is advised.');
-    } else if (hasOrgan('ep_gsac') && /\b(?:sch|subchorionic)\b/i.test(lower)) {
+    } else if (hasOrgan('ab_uterus') && /\bincomplete\s+(?:abortion|miscarriage)\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
-      handled = pushPreset('ep_gsac', 'ep_sch', num ? { size: num } : {}, 'Subchorionic Hemorrhage');
+      handled = pushPreset('ab_uterus', 'ab_rpoc', num ? { size: num } : {}, 'Incomplete Abortion (RPOC)');
+      suggestedAdvice.add('Obstetrician review is advised.');
+    } else if (hasOrgan('ab_uterus') && /\bthreatened\s+(?:abortion|miscarriage)\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      handled = pushPreset('ab_uterus', 'ab_threatened', num ? { size: num } : {}, 'Threatened Abortion');
+      suggestedAdvice.add('Obstetrician review is advised.');
+    } else if (hasOrgan('ab_uterus') && /\bseptic\s+(?:abortion|miscarriage)\b/i.test(lower)) {
+      handled = pushPreset('ab_uterus', 'ab_septic', {}, 'Septic Abortion');
+      suggestedAdvice.add('Obstetrician review is advised.');
+    } else if (hasOrgan('ab_uterus') && /\bmolar\b/i.test(lower)) {
+      handled = pushPreset('ab_uterus', 'ab_molar', {}, 'Molar Pregnancy');
+      suggestedAdvice.add('Obstetrician review is advised.');
+    } else if (hasOrgan('ab_cervix') && /\b(?:open|dilated)\s+(?:internal\s+)?os\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      handled = pushPreset('ab_cervix', 'ab_os_open', num ? { size: num } : {}, 'Open Internal Os');
+    } else if ((hasOrgan('ep_gsac') || hasOrgan('ab_uterus')) && /\b(?:sch|subchorionic)\b/i.test(lower)) {
+      const num = extractFirstNumber(lower);
+      if (hasOrgan('ab_uterus')) {
+        handled = pushPreset('ab_uterus', 'ab_threatened', num ? { size: num } : {}, 'Threatened Abortion (SCH)');
+      } else {
+        handled = pushPreset('ep_gsac', 'ep_sch', num ? { size: num } : {}, 'Subchorionic Hemorrhage');
+      }
       suggestedAdvice.add('Obstetrician review is advised.');
     } else if (/\brpoc\b/i.test(lower)) {
       const num = extractFirstNumber(lower);
-      if (hasOrgan('ep_abortion')) {
+      if (hasOrgan('ab_uterus')) {
+        handled = pushPreset('ab_uterus', 'ab_rpoc', num ? { size: num } : {}, 'RPOC');
+      } else if (hasOrgan('ep_abortion')) {
         pregnancyUpdate.cardiacActivity = 'Absent';
         pregnancyUpdate.fhrBpm = '';
         handled = pushPreset('ep_abortion', 'ep_rpoc', num ? { size: num } : {}, 'RPOC');
@@ -1113,17 +1159,26 @@ export function parseLocalShorthand(params: {
         handled = pushPreset('post_endometrium', 'post_rpoc', num ? { size: num } : {}, 'RPOC');
       }
       if (handled) suggestedAdvice.add('Obstetrician review is advised.');
-    } else if (hasOrgan('ep_gsac') && /\bectopic\b/i.test(lower)) {
+    } else if ((hasOrgan('ab_adnexa') || hasOrgan('ep_gsac')) && /\bectopic\b/i.test(lower)) {
       const side = extractSide(lower, false) ?? 'Right';
       const num = extractFirstNumber(lower);
-      pregnancyUpdate.cardiacActivity = 'Absent';
-      pregnancyUpdate.fhrBpm = '';
-      handled = pushPreset(
-        'ep_gsac',
-        'ep_ectopic',
-        { side, ...(num ? { size: num } : {}) },
-        `${side} Ectopic Pregnancy`
-      );
+      if (hasOrgan('ab_adnexa')) {
+        handled = pushPreset(
+          'ab_adnexa',
+          'ab_ectopic',
+          { side, ...(num ? { size: num } : {}) },
+          `${side} Ectopic Pregnancy`
+        );
+      } else {
+        pregnancyUpdate.cardiacActivity = 'Absent';
+        pregnancyUpdate.fhrBpm = '';
+        handled = pushPreset(
+          'ep_gsac',
+          'ep_ectopic',
+          { side, ...(num ? { size: num } : {}) },
+          `${side} Ectopic Pregnancy`
+        );
+      }
       suggestedAdvice.add('Obstetrician review is advised.');
     } else if (hasOrgan('pp_liquor') && /\boligo(?:hydramnios)?\b/i.test(lower)) {
       const num = extractFirstNumber(lower);

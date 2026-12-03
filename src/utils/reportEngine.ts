@@ -853,6 +853,7 @@ export function renderOrganEntry(
   const allStates = extraContext?.allOrganStates;
 
   if (effectiveState.status === 'normal') {
+    let isNormalBranchAbnormal = false;
     let baseClassic = organ.normalClassic.includes('{{sizeClause}}')
       ? interpolateSizeClause(organ.normalClassic, sizeClause)
       : effectiveMeasurement
@@ -1009,6 +1010,7 @@ export function renderOrganEntry(
           const presB = (pregnancy.twinB?.presentation || 'Breech').toLowerCase();
           baseClassic = `Twin A is in ${presA} presentation and Twin B is in ${presB} presentation.`;
           baseCompact = `Twin A: ${presA}; Twin B: ${presB}.`;
+          isNormalBranchAbnormal = presA !== 'cephalic' || presB !== 'cephalic';
         } else {
           const presLabel = pregnancy.presentation || 'Cephalic';
           baseClassic =
@@ -1016,6 +1018,7 @@ export function renderOrganEntry(
               ? 'Fetal presentation is variable at the time of examination.'
               : `Fetal presentation is ${presLabel.toLowerCase()}.`;
           baseCompact = `${presLabel} presentation.`;
+          isNormalBranchAbnormal = presLabel.toLowerCase() !== 'cephalic';
         }
       } else if (organ.id === 'pp_placenta' && pregnancy.placentaSite) {
         const gradePart = pregnancy.placentaGrade ? ` (${pregnancy.placentaGrade} maturity)` : '';
@@ -1032,9 +1035,9 @@ export function renderOrganEntry(
           .join('; ');
       } else if (organ.id === 'pp_liquor') {
         if (pregnancy.isTwin) {
-          const liqA = pregnancy.afiCm.trim()
+          const liqA = pregnancy.afiCm?.trim()
             ? `AFI ${pregnancy.afiCm.trim()} ${liqUnit}`
-            : pregnancy.sdpCm.trim()
+            : pregnancy.sdpCm?.trim()
               ? `SDP ${pregnancy.sdpCm.trim()} ${liqUnit}`
               : pregnancy.liquorVolume || 'Adequate';
           const liqB = pregnancy.twinB?.afiCm?.trim()
@@ -1045,8 +1048,8 @@ export function renderOrganEntry(
           baseClassic = `Amniotic fluid volume is adequate in both sacs (Twin A: ${liqA}; Twin B: ${liqB}).`;
           baseCompact = `Adequate liquor bilaterally (Twin A: ${liqA}; Twin B: ${liqB}).`;
         } else {
-          const afiPart = pregnancy.afiCm.trim() ? `AFI: ${pregnancy.afiCm.trim()} ${liqUnit}` : '';
-          const sdpPart = pregnancy.sdpCm.trim() ? `SDP: ${pregnancy.sdpCm.trim()} ${liqUnit}` : '';
+          const afiPart = pregnancy.afiCm?.trim() ? `AFI: ${pregnancy.afiCm.trim()} ${liqUnit}` : '';
+          const sdpPart = pregnancy.sdpCm?.trim() ? `SDP: ${pregnancy.sdpCm.trim()} ${liqUnit}` : '';
           const meas = [afiPart, sdpPart].filter(Boolean).join(', ');
           if (meas) {
             baseClassic = `Amniotic fluid volume is ${(pregnancy.liquorVolume || 'Adequate').toLowerCase()} for gestational age (${meas}) with clear echogenicity.`;
@@ -1240,7 +1243,7 @@ export function renderOrganEntry(
     return {
       organId: organ.id,
       label: effectiveLabel,
-      isAbnormal: false,
+      isAbnormal: isNormalBranchAbnormal,
       classicText,
       compactBullets: [compactText],
       rsnaPoints,
@@ -1519,12 +1522,20 @@ export function generateAutoImpression(params: {
       summaryLine = `${fetalNum} ${cardiac} intrauterine pregnancy${gaPart}${presentationPart}${eddPart}`;
     }
 
+    const isPresentationAbnormal =
+      !isEarly &&
+      visibleOrgans.some((o) => o.id === 'pp_presentation' && !organStates[o.id]?.excluded) &&
+      (pregnancy.isTwin
+        ? (pregnancy.presentation || 'Cephalic').toLowerCase() !== 'cephalic' ||
+          (pregnancy.twinB?.presentation || 'Breech').toLowerCase() !== 'cephalic'
+        : (pregnancy.presentation || 'Cephalic').toLowerCase() !== 'cephalic');
+
     if (abnormalities.length === 0) {
       const normalText = isWholeAbdPreg && pregnancy.cardiacActivity !== 'Absent'
         ? `Normal abdominal sonographic study with ${summaryLine.charAt(0).toLowerCase()}${summaryLine.slice(1)}.`
         : `${summaryLine}.`;
       return {
-        isNormal: pregnancy.cardiacActivity !== 'Absent',
+        isNormal: pregnancy.cardiacActivity !== 'Absent' && !isPresentationAbnormal,
         lines: [normalText],
         formattedText: normalText,
       };

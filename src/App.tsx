@@ -92,9 +92,13 @@ export default function App() {
   const [draft, setDraft] = useState<ReportDraftState>(() => {
     const initial = loadActiveDraft(loadSettings());
     if (
-      ['early_pregnancy', 'pregnancy_profile', 'whole_abdomen_pregnancy', 'postpartum'].includes(
-        initial.templateId
-      ) &&
+      [
+        'early_pregnancy',
+        'abortion_loss',
+        'pregnancy_profile',
+        'whole_abdomen_pregnancy',
+        'postpartum',
+      ].includes(initial.templateId) &&
       initial.patient.sex !== 'Female'
     ) {
       return { ...initial, patient: { ...initial.patient, sex: 'Female' } };
@@ -228,6 +232,7 @@ export default function App() {
 
   const isFemaleOnlyTemplate =
     activeTemplate.kind === 'early_pregnancy' ||
+    activeTemplate.id === 'abortion_loss' ||
     activeTemplate.kind === 'pregnancy_profile' ||
     activeTemplate.kind === 'whole_abdomen_pregnancy' ||
     activeTemplate.kind === 'postpartum';
@@ -483,6 +488,7 @@ export default function App() {
     setActiveMacroId(null);
     const isFemaleDefault =
       templateId === 'early_pregnancy' ||
+      templateId === 'abortion_loss' ||
       templateId === 'pregnancy_profile' ||
       templateId === 'whole_abdomen_pregnancy' ||
       templateId === 'postpartum' ||
@@ -609,6 +615,7 @@ export default function App() {
     const recordTemplate = allTemplates.find((t) => t.id === record.templateId);
     const forceFemale =
       recordTemplate?.kind === 'early_pregnancy' ||
+      recordTemplate?.id === 'abortion_loss' ||
       recordTemplate?.kind === 'pregnancy_profile' ||
       recordTemplate?.kind === 'whole_abdomen_pregnancy' ||
       recordTemplate?.kind === 'postpartum';

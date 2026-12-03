@@ -2020,84 +2020,6 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
         ],
       },
       {
-        id: 'ep_abortion',
-        label: 'Abortion / Pregnancy Loss',
-        normalClassic: '',
-        normalCompact: '',
-        rsnaPoints: [],
-        presets: [
-          {
-            id: 'ep_missed',
-            label: 'Missed Abortion (Embryonic Demise)',
-            tier: 'quick',
-            rsnaKey: 'Embryo / Viability',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_abortion_type',
-            keywords: ['missed miscarriage', 'absent cardiac', 'demise', 'non viable'],
-            findingTemplate:
-              'Single intrauterine gestational sac with fetal pole{crlSummary}. Fetal cardiac activity is absent.',
-            impressionTemplate: 'Missed abortion (early embryonic demise{gaSuffix}).',
-          },
-          {
-            id: 'ep_blighted',
-            label: 'Blighted Ovum (Anembryonic)',
-            tier: 'quick',
-            rsnaKey: 'Gestational Sac',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_abortion_type',
-            keywords: ['empty sac', 'anembryonic', 'no fetal pole'],
-            fields: [
-              { key: 'size', label: 'MSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' },
-            ],
-            findingTemplate:
-              'A single empty intrauterine gestational sac (MSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
-            impressionTemplate: 'Anembryonic pregnancy (Blighted ovum).',
-          },
-          {
-            id: 'ep_rpoc',
-            label: 'Incomplete Abortion (RPOC)',
-            tier: 'quick',
-            rsnaKey: 'Endometrial Cavity',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_abortion_type',
-            keywords: ['retained products', 'rpoc', 'miscarriage', 'clots'],
-            fields: [
-              { key: 'size', label: 'Thickness', placeholder: '22', unit: 'mm', type: 'text', defaultValue: '' },
-            ],
-            findingTemplate:
-              'Endometrial cavity is distended with heterogeneous echogenic contents and clots measuring {size} mm, suggestive of retained products of conception.',
-            impressionTemplate: 'Incomplete abortion with retained products of conception (RPOC).',
-          },
-          {
-            id: 'ep_complete_abortion',
-            label: 'Complete Abortion',
-            tier: 'quick',
-            rsnaKey: 'Endometrial Cavity',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_abortion_type',
-            keywords: ['empty uterus', 'miscarriage', 'thin endometrium'],
-            fields: [
-              { key: 'size', label: 'ET', placeholder: '6', unit: 'mm', type: 'text', defaultValue: '' },
-            ],
-            findingTemplate:
-              'Uterus is mildly bulky with empty, thin linear endometrial cavity ({size} mm). No retained products seen.',
-            impressionTemplate: 'Complete abortion.',
-          },
-          {
-            id: 'ep_inevitable_abortion',
-            label: 'Inevitable Abortion',
-            tier: 'advanced',
-            rsnaKey: 'Gestational Sac & Cervix',
-            suppressLiveSummary: true,
-            exclusiveGroup: 'ep_abortion_type',
-            keywords: ['open os', 'low sac', 'cervical canal', 'miscarriage'],
-            findingTemplate:
-              'Deformed gestational sac is seen displaced into the lower uterine segment / cervical canal with open internal cervical os.',
-            impressionTemplate: 'Inevitable abortion (clinical correlation advised).',
-          },
-        ],
-      },
-      {
         id: 'ep_adnexa',
         label: 'Adnexa, Ovaries & POD',
         sizePlaceholder: 'Cervix mm',
@@ -2140,6 +2062,216 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             keywords: ['short cervix', 'incompetence', 'open os'],
             findingTemplate: 'Mild funneling at the internal cervical os with shortened cervical length.',
             impressionTemplate: 'Shortened cervix with internal os funneling.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'abortion_loss',
+    name: 'USG of Abortion / Early Pregnancy Loss',
+    shortTitle: 'Abortion / Pregnancy Loss',
+    category: 'Obstetrics',
+    kind: 'general',
+    normalImpression:
+      'Empty uterine cavity; no retained products of conception (complete abortion / post-evacuation).',
+    organs: [
+      {
+        id: 'ab_uterus',
+        label: 'Uterus & Endometrial Cavity',
+        sizePlaceholder: 'ET mm',
+        normalClassic:
+          'Uterus is anteverted and mildly bulky with empty, thin linear endometrial cavity. No retained products of conception (RPOC) are seen.',
+        normalCompact: 'Anteverted, mildly bulky uterus; empty linear endometrium; no RPOC.',
+        rsnaPoints: [
+          { label: 'Uterus', normalText: 'Anteverted, mildly bulky, homogeneous myometrium' },
+          { label: 'Endometrial Cavity', normalText: 'Empty, thin linear stripe; no RPOC seen', isSizePoint: true },
+        ],
+        presets: [
+          {
+            id: 'ab_rpoc',
+            label: 'Incomplete Abortion (RPOC)',
+            tier: 'quick',
+            rsnaKey: 'Endometrial Cavity',
+            exclusiveGroup: 'ab_type',
+            keywords: ['incomplete', 'retained products', 'rpoc', 'clots'],
+            fields: [
+              { key: 'size', label: 'Thickness', placeholder: '22', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Endometrial cavity is distended with heterogeneous echogenic contents and clots measuring {size} mm, suggestive of retained products of conception (RPOC).',
+            impressionTemplate: 'Incomplete abortion with retained products of conception (RPOC).',
+          },
+          {
+            id: 'ab_complete',
+            label: 'Complete Abortion',
+            tier: 'quick',
+            rsnaKey: 'Endometrial Cavity',
+            exclusiveGroup: 'ab_type',
+            keywords: ['empty uterus', 'complete miscarriage', 'thin endometrium'],
+            fields: [
+              { key: 'size', label: 'ET', placeholder: '6', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Uterus is mildly bulky with empty, thin linear endometrial cavity ({size} mm). No retained products of conception seen.',
+            impressionTemplate: 'Complete abortion.',
+          },
+          {
+            id: 'ab_missed',
+            label: 'Missed Abortion (Embryonic Demise)',
+            tier: 'quick',
+            rsnaKey: 'Gestational Sac & Embryo',
+            exclusiveGroup: 'ab_type',
+            keywords: ['missed miscarriage', 'absent cardiac', 'demise', 'non viable'],
+            fields: [
+              { key: 'size', label: 'CRL', placeholder: '12', unit: 'mm', type: 'text', defaultValue: '' },
+              { key: 'ga', label: 'Est. GA', placeholder: '7 wks 3 days', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Single intrauterine gestational sac with fetal pole (CRL: {size} mm, ~{ga}). Fetal cardiac activity is absent.',
+            impressionTemplate: 'Missed abortion (early embryonic demise, ~{ga}).',
+          },
+          {
+            id: 'ab_blighted',
+            label: 'Blighted Ovum (Anembryonic)',
+            tier: 'quick',
+            rsnaKey: 'Gestational Sac',
+            exclusiveGroup: 'ab_type',
+            keywords: ['empty sac', 'anembryonic', 'no fetal pole'],
+            fields: [
+              { key: 'size', label: 'MSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A single empty intrauterine gestational sac (MSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
+            impressionTemplate: 'Anembryonic pregnancy (Blighted ovum).',
+          },
+          {
+            id: 'ab_inevitable',
+            label: 'Inevitable Abortion',
+            tier: 'quick',
+            rsnaKey: 'Gestational Sac & Lower Segment',
+            exclusiveGroup: 'ab_type',
+            keywords: ['low sac', 'open os', 'cervical canal'],
+            findingTemplate:
+              'Deformed gestational sac is seen displaced into the lower uterine segment / cervical canal with open internal cervical os.',
+            impressionTemplate: 'Inevitable abortion (clinical correlation advised).',
+          },
+          {
+            id: 'ab_threatened',
+            label: 'Threatened Abortion (Live Sac + SCH)',
+            tier: 'advanced',
+            rsnaKey: 'Gestational Sac & Subchorionic Space',
+            exclusiveGroup: 'ab_type',
+            keywords: ['sch', 'subchorionic hemorrhage', 'threatened'],
+            fields: [
+              { key: 'size', label: 'SCH Size', placeholder: '2.4 x 1.1', unit: 'cm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Live intrauterine gestational sac with a crescentic hypoechoic subchorionic hemorrhage measuring {size} cm adjacent to the sac.',
+            impressionTemplate: 'Threatened abortion with subchorionic hemorrhage.',
+          },
+          {
+            id: 'ab_septic',
+            label: 'Septic Abortion',
+            tier: 'advanced',
+            rsnaKey: 'Endometrial Cavity',
+            exclusiveGroup: 'ab_type',
+            keywords: ['infection', 'gas', 'foul', 'endometritis', 'septic'],
+            findingTemplate:
+              'Bulky, tender uterus with thickened heterogeneous endometrial contents, bright echogenic gas foci, and surrounding pelvic inflammatory changes.',
+            impressionTemplate: 'Features suggestive of septic abortion (urgent clinical correlation advised).',
+          },
+          {
+            id: 'ab_molar',
+            label: 'Molar Pregnancy (GTD)',
+            tier: 'advanced',
+            rsnaKey: 'Endometrial Cavity',
+            exclusiveGroup: 'ab_type',
+            keywords: ['hydatidiform mole', 'snowstorm', 'gtd'],
+            findingTemplate:
+              "Uterus is enlarged and filled with heterogeneous echogenic mass containing multiple tiny anechoic cystic spaces ('snowstorm' appearance).",
+            impressionTemplate: 'Features suggestive of complete hydatidiform mole (Beta-hCG correlation advised).',
+          },
+        ],
+      },
+      {
+        id: 'ab_cervix',
+        label: 'Cervix & Internal Os',
+        sizePlaceholder: 'Length mm',
+        normalClassic: 'Cervix appears normal in length and echotexture with closed internal cervical os.',
+        normalCompact: 'Cervix normal; internal cervical os closed.',
+        rsnaPoints: [{ label: 'Cervical Canal & Os', normalText: 'Closed internal os; clear cervical canal', isSizePoint: true }],
+        presets: [
+          {
+            id: 'ab_os_open',
+            label: 'Open / Dilated Internal Os',
+            tier: 'quick',
+            rsnaKey: 'Internal Os',
+            keywords: ['dilated cervix', 'open os', 'inevitable'],
+            fields: [{ key: 'size', label: 'Dilatation', placeholder: '12', unit: 'mm', type: 'text', defaultValue: '' }],
+            findingTemplate: 'Internal cervical os is dilated ({size} mm) with cervical shortening.',
+            impressionTemplate: 'Dilated internal cervical os.',
+          },
+          {
+            id: 'ab_cervical_products',
+            label: 'Products / Clots in Cervical Canal',
+            tier: 'quick',
+            rsnaKey: 'Cervical Canal',
+            keywords: ['clots', 'rpoc in cervix', 'expulsion'],
+            findingTemplate: 'Heterogeneous echogenic products or blood clots are seen passing through the dilated cervical canal.',
+            impressionTemplate: 'Products of conception / clots in the cervical canal.',
+          },
+        ],
+      },
+      {
+        id: 'ab_adnexa',
+        label: 'Adnexa, Ovaries & POD',
+        normalClassic:
+          'Both ovaries and adnexa appear normal with no ectopic gestational sac or adnexal mass. No free fluid in Pouch of Douglas.',
+        normalCompact: 'Adnexa normal; no ectopic mass; POD clear.',
+        rsnaPoints: [
+          { label: 'Adnexa & Ovaries', normalText: 'Normal ovaries; no ectopic gestational sac' },
+          { label: 'POD', normalText: 'No free fluid in Pouch of Douglas' },
+        ],
+        presets: [
+          {
+            id: 'ab_pod_fluid',
+            label: 'Free Fluid / Hemoperitoneum in POD',
+            tier: 'quick',
+            rsnaKey: 'POD',
+            keywords: ['free fluid', 'hemoperitoneum', 'blood', 'cul de sac'],
+            fields: [
+              { key: 'grade', label: 'Amount', type: 'select', options: ['Minimal', 'Mild', 'Moderate', 'Marked'], defaultValue: 'Mild' },
+            ],
+            findingTemplate: '{grade} free fluid with low-level internal echoes is noted in the Pouch of Douglas.',
+            impressionTemplate: '{grade} free fluid in POD.',
+          },
+          {
+            id: 'ab_corpus_luteum',
+            label: 'Corpus Luteum Cyst',
+            tier: 'quick',
+            rsnaKey: 'Ovaries',
+            keywords: ['luteal cyst', 'ovary'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'size', label: 'Size', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate: 'A corpus luteal cyst measuring {size} mm is seen in the {side} ovary.',
+            impressionTemplate: '{side} corpus luteum cyst ({size} mm).',
+          },
+          {
+            id: 'ab_ectopic',
+            label: 'Ectopic Pregnancy (Rule Out)',
+            tier: 'advanced',
+            rsnaKey: 'Adnexa',
+            keywords: ['tubal', 'extrauterine', 'adnexal mass'],
+            fields: [
+              { key: 'size', label: 'Mass', placeholder: '3.2', unit: 'cm', type: 'text', defaultValue: '' },
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+            ],
+            findingTemplate:
+              'A complex adnexal mass (extrauterine gestational sac) measuring {size} cm is noted in the {side} adnexa.',
+            impressionTemplate: 'Suspicious for {side} ectopic pregnancy (urgent clinical correlation advised).',
           },
         ],
       },

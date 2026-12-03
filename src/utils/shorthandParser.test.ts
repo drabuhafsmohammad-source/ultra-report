@@ -468,7 +468,7 @@ test('parseLocalShorthand parses uterine prolapse, gyne pathologies, and KUB/Low
 });
 
 
-test('parseLocalShorthand handles fhr 0 as Absent, ep_abortion target, and indeterminate early pregnancy presets', () => {
+test('parseLocalShorthand handles fhr 0 as Absent, standalone abortion_loss template, and indeterminate early pregnancy presets', () => {
   const pp = findTemplate('pregnancy_profile');
   const fhrZero = parseLocalShorthand({
     input: 'fhr 0',
@@ -481,18 +481,34 @@ test('parseLocalShorthand handles fhr 0 as Absent, ep_abortion target, and indet
   assert.equal(fhrZero.pregnancyUpdate?.cardiacActivity, 'Absent');
   assert.equal(fhrZero.pregnancyUpdate?.fhrBpm, '');
 
-  const ep = findTemplate('early_pregnancy');
+  const ab = findTemplate('abortion_loss');
+  const abRes = parseLocalShorthand({
+    input: 'rpoc 22mm, open os 12mm, pod fluid',
+    template: ab,
+    visibleOrgans: getVisibleOrgans(ab, 'Female'),
+    patientSex: 'Female',
+    scanDate: '2026-05-01',
+  });
+  assert.equal(abRes.confident, true);
+  assert.equal(abRes.organUpdates[0]?.organId, 'ab_uterus');
+  assert.equal(abRes.organUpdates[0]?.preset?.presetId, 'ab_rpoc');
+  assert.equal(abRes.organUpdates[1]?.organId, 'ab_cervix');
+  assert.equal(abRes.organUpdates[1]?.preset?.presetId, 'ab_os_open');
+  assert.equal(abRes.organUpdates[2]?.organId, 'ab_adnexa');
+  assert.equal(abRes.organUpdates[2]?.preset?.presetId, 'ab_pod_fluid');
+
   const missedRes = parseLocalShorthand({
     input: 'missed abortion 14mm',
-    template: ep,
-    visibleOrgans: getVisibleOrgans(ep, 'Female'),
+    template: ab,
+    visibleOrgans: getVisibleOrgans(ab, 'Female'),
     patientSex: 'Female',
     scanDate: '2026-05-01',
   });
   assert.equal(missedRes.confident, true);
-  assert.equal(missedRes.organUpdates[0]?.organId, 'ep_abortion');
-  assert.equal(missedRes.organUpdates[0]?.preset?.presetId, 'ep_missed');
+  assert.equal(missedRes.organUpdates[0]?.organId, 'ab_uterus');
+  assert.equal(missedRes.organUpdates[0]?.preset?.presetId, 'ab_missed');
 
+  const ep = findTemplate('early_pregnancy');
   const noPoleRes = parseLocalShorthand({
     input: 'fetal pole not seen',
     template: ep,
