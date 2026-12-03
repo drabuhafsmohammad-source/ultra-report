@@ -710,16 +710,24 @@ export function loadActiveDraft(settings: AppSettings): ReportDraftState {
   const stored = safeReadJson<ReportDraftState | null>(KEYS.ACTIVE_DRAFT, null);
   if (stored && stored.templateId && stored.patient) {
     const fresh = createFreshDraft(settings, stored.templateId);
+    const currentToday = todayIso();
+    const dateChanged = stored.patient.date !== currentToday;
+    const storedPreg = stored.pregnancy ?? fresh.pregnancy;
+    const shouldClearStaleManualGa =
+      dateChanged && storedPreg.eddMode === 'manual' && Boolean(storedPreg.manualEdd);
     return {
       ...fresh,
       ...stored,
       patient: {
         ...fresh.patient,
         ...stored.patient,
+        // Always default report date to today's calendar date when opening the app
+        date: currentToday,
       },
       pregnancy: {
         ...fresh.pregnancy,
-        ...(stored.pregnancy ?? {}),
+        ...storedPreg,
+        ...(shouldClearStaleManualGa ? { manualGa: '' } : {}),
         twinB: {
           ...fresh.pregnancy.twinB,
           ...(stored.pregnancy?.twinB ?? {}),

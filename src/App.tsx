@@ -121,6 +121,36 @@ export default function App() {
   const reportsModifiedRef = useRef(false);
   const settingsMediaModifiedRef = useRef(false);
   const pendingPrintResetRef = useRef(false);
+  const lastAutoDayRef = useRef(todayIso());
+
+  // Keep report date synced to today's calendar date if the tab stays open past midnight
+  useEffect(() => {
+    const syncDateIfDayChanged = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      const currentToday = todayIso();
+      if (currentToday === lastAutoDayRef.current) return;
+      const prevAutoDay = lastAutoDayRef.current;
+      lastAutoDayRef.current = currentToday;
+      setDraft((prev) => {
+        if (prev.patient.date !== prevAutoDay) return prev;
+        const clearStaleManualGa =
+          prev.pregnancy.eddMode === 'manual' && Boolean(prev.pregnancy.manualEdd);
+        return {
+          ...prev,
+          patient: { ...prev.patient, date: currentToday },
+          ...(clearStaleManualGa
+            ? { pregnancy: { ...prev.pregnancy, manualGa: '' } }
+            : {}),
+        };
+      });
+    };
+    window.addEventListener('focus', syncDateIfDayChanged);
+    document.addEventListener('visibilitychange', syncDateIfDayChanged);
+    return () => {
+      window.removeEventListener('focus', syncDateIfDayChanged);
+      document.removeEventListener('visibilitychange', syncDateIfDayChanged);
+    };
+  }, []);
 
   const showToast = useCallback((text: string, tone: 'neutral' | 'error' = 'neutral') => {
     setToast({ text, tone });

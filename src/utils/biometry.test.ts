@@ -13,6 +13,7 @@ import {
   getEddGuidelineMargin,
 } from './biometry';
 import type { PregnancyBiometryData } from '../types/usg';
+import { createFreshDraft, DEFAULT_SETTINGS, loadActiveDraft, todayIso } from './storage';
 
 const basePregnancy = (overrides: Partial<PregnancyBiometryData> = {}): PregnancyBiometryData => ({
   lmp: '',
@@ -311,4 +312,37 @@ test('ACOG Committee Opinion No. 700 EDD dating margin scales accurately by gest
   );
   assert.equal(manualRes.eddMarginLabel, null);
   assert.equal(manualRes.finalEddWithMarginDisplay, manualRes.finalEddDisplay);
+});
+
+test('loadActiveDraft resets stored old report date to todayIso and clears stale manualGa', () => {
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const staleDraft = createFreshDraft(DEFAULT_SETTINGS, 'pregnancy_profile');
+  staleDraft.patient.date = '2024-01-10';
+  staleDraft.pregnancy.eddMode = 'manual';
+  staleDraft.pregnancy.manualEdd = '2026-12-20';
+  staleDraft.pregnancy.manualGa = '38 wks 3 days';
+
+  const store = new Map<string, string>([
+    ['sonodesk_bd_active_draft_v1', JSON.stringify(staleDraft)],
+  ]);
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    },
+  });
+  try {
+    const loaded = loadActiveDraft(DEFAULT_SETTINGS);
+    assert.equal(loaded.patient.date, todayIso());
+    assert.equal(loaded.pregnancy.manualEdd, '2026-12-20');
+    assert.equal(loaded.pregnancy.manualGa, '');
+  } finally {
+    if (prevStorage) {
+      Object.defineProperty(globalThis, 'localStorage', prevStorage);
+    } else {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    }
+  }
 });

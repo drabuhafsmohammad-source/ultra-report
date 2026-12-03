@@ -1659,7 +1659,7 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                       : '';
                   onChangePregnancy({
                     manualEdd: nextEdd,
-                    ...(autoGa ? { manualGa: autoGa } : {}),
+                    manualGa: autoGa,
                   });
                 }}
                 className="h-8 w-full rounded-md border border-amber-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
