@@ -811,25 +811,14 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
             {/* Row 2: Presentation, FHR, Movements, Placenta Site, Grade */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="preg-presentation" className="block text-xs font-medium text-slate-600">
-                    Presentation
-                  </label>
-                  {pregnancy.presentation && pregnancy.presentation !== 'Cephalic' && (
-                    <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
-                      Abnormal
-                    </span>
-                  )}
-                </div>
+                <label htmlFor="preg-presentation" className="block text-xs font-medium text-slate-600 mb-1">
+                  Presentation
+                </label>
                 <select
                   id="preg-presentation"
                   value={pregnancy.presentation}
                   onChange={(e) => onChangePregnancy({ presentation: e.target.value })}
-                  className={`h-8 w-full rounded-md border px-2 text-xs focus:outline-none ${
-                    pregnancy.presentation && pregnancy.presentation !== 'Cephalic'
-                      ? 'border-rose-400 bg-rose-50/70 font-semibold text-rose-900 focus:border-rose-600'
-                      : 'border-slate-300 bg-white text-slate-900 focus:border-teal-600'
-                  }`}
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                 >
                   {PRESENTATION_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -1325,21 +1314,12 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <div className="flex items-center justify-between mb-0.5">
-                      <label htmlFor="twinA-pres" className="block text-[11px] text-slate-600">Presentation</label>
-                      {pregnancy.presentation && pregnancy.presentation !== 'Cephalic' && (
-                        <span className="rounded bg-rose-100 px-1 text-[9px] font-semibold text-rose-700">Abnormal</span>
-                      )}
-                    </div>
+                    <label htmlFor="twinA-pres" className="block text-[11px] text-slate-600 mb-0.5">Presentation</label>
                     <select
                       id="twinA-pres"
                       value={pregnancy.presentation}
                       onChange={(e) => onChangePregnancy({ presentation: e.target.value })}
-                      className={`h-7 w-full rounded border px-1 text-xs ${
-                        pregnancy.presentation && pregnancy.presentation !== 'Cephalic'
-                          ? 'border-rose-400 bg-rose-50/70 font-semibold text-rose-900'
-                          : 'border-slate-300 bg-white'
-                      }`}
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1 text-xs"
                     >
                       {PRESENTATION_OPTIONS.map((p) => (
                         <option key={p} value={p}>{p}</option>
@@ -1523,21 +1503,12 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <div className="flex items-center justify-between mb-0.5">
-                      <label htmlFor="twinB-pres" className="block text-[11px] text-slate-600">Presentation</label>
-                      {pregnancy.twinB.presentation && pregnancy.twinB.presentation !== 'Cephalic' && (
-                        <span className="rounded bg-rose-100 px-1 text-[9px] font-semibold text-rose-700">Abnormal</span>
-                      )}
-                    </div>
+                    <label htmlFor="twinB-pres" className="block text-[11px] text-slate-600 mb-0.5">Presentation</label>
                     <select
                       id="twinB-pres"
                       value={pregnancy.twinB.presentation}
                       onChange={(e) => updateTwinB({ presentation: e.target.value })}
-                      className={`h-7 w-full rounded border px-1 text-xs ${
-                        pregnancy.twinB.presentation && pregnancy.twinB.presentation !== 'Cephalic'
-                          ? 'border-rose-400 bg-rose-50/70 font-semibold text-rose-900'
-                          : 'border-slate-300 bg-white'
-                      }`}
+                      className="h-7 w-full rounded border border-slate-300 bg-white px-1 text-xs"
                     >
                       {PRESENTATION_OPTIONS.map((p) => (
                         <option key={p} value={p}>{p}</option>

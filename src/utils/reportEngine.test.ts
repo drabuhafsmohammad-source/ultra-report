@@ -1455,37 +1455,21 @@ test('Standalone Abortion template separates pregnancy loss from Early Pregnancy
   assert.ok(!demiseImp.formattedText.includes('EDD:'));
 });
 
-test('Non-cephalic fetal presentation is flagged abnormal in Findings and Impression', () => {
+test('Non-cephalic fetal presentation renders cleanly without forcing abnormal highlighting', () => {
   const pp = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'pregnancy_profile')!;
   const ppOrgans = getVisibleOrgans(pp, 'Female');
   const ppPres = ppOrgans.find((o) => o.id === 'pp_presentation')!;
   assert.ok(ppPres);
 
-  const cephalicEntry = renderOrganEntry(pp.id, ppPres, undefined, [], {
-    ...emptyPreg,
-    presentation: 'Cephalic',
-  });
-  assert.equal(cephalicEntry.isAbnormal, false);
-
-  const cephalicImp = generateAutoImpression({
-    template: pp,
-    visibleOrgans: ppOrgans,
-    organStates: {},
-    customPresets: [],
-    kubPvr: { preVoidMl: '', postVoidMl: '' },
-    pregnancy: { ...emptyPreg, bpdMm: '84', hcMm: '305', acMm: '295', flMm: '65', presentation: 'Cephalic' },
-    scanDate: '2026-05-01',
-  });
-  assert.equal(cephalicImp.isNormal, true);
-
-  for (const pres of ['Breech', 'Transverse', 'Oblique', 'Variable'] as const) {
-    const abnormalEntry = renderOrganEntry(pp.id, ppPres, undefined, [], {
+  for (const pres of ['Cephalic', 'Breech', 'Transverse', 'Oblique', 'Variable'] as const) {
+    const entry = renderOrganEntry(pp.id, ppPres, undefined, [], {
       ...emptyPreg,
       presentation: pres,
     });
-    assert.equal(abnormalEntry.isAbnormal, true, `Expected ${pres} presentation to be abnormal`);
+    assert.equal(entry.isAbnormal, false, `Expected ${pres} presentation not to force abnormal highlight`);
+    assert.ok(entry.classicText.toLowerCase().includes(pres.toLowerCase()));
 
-    const abnormalImp = generateAutoImpression({
+    const imp = generateAutoImpression({
       template: pp,
       visibleOrgans: ppOrgans,
       organStates: {},
@@ -1494,24 +1478,16 @@ test('Non-cephalic fetal presentation is flagged abnormal in Findings and Impres
       pregnancy: { ...emptyPreg, bpdMm: '84', hcMm: '305', acMm: '295', flMm: '65', presentation: pres },
       scanDate: '2026-05-01',
     });
-    assert.equal(abnormalImp.isNormal, false, `Expected Impression isNormal: false for ${pres}`);
-    assert.ok(abnormalImp.formattedText.toLowerCase().includes(pres.toLowerCase()));
+    assert.equal(imp.isNormal, true, `Expected Impression isNormal: true when only presentation is ${pres}`);
+    assert.ok(imp.formattedText.toLowerCase().includes(pres.toLowerCase()));
   }
 
-  // Twin presentation: both Cephalic -> normal; either non-cephalic -> abnormal
-  const twinBothCeph = renderOrganEntry(pp.id, ppPres, undefined, [], {
-    ...emptyPreg,
-    isTwin: true,
-    presentation: 'Cephalic',
-    twinB: { ...emptyPreg.twinB, presentation: 'Cephalic' },
-  });
-  assert.equal(twinBothCeph.isAbnormal, false);
-
-  const twinOneBreech = renderOrganEntry(pp.id, ppPres, undefined, [], {
+  const twinEntry = renderOrganEntry(pp.id, ppPres, undefined, [], {
     ...emptyPreg,
     isTwin: true,
     presentation: 'Cephalic',
     twinB: { ...emptyPreg.twinB, presentation: 'Breech' },
   });
-  assert.equal(twinOneBreech.isAbnormal, true);
+  assert.equal(twinEntry.isAbnormal, false);
+  assert.ok(twinEntry.classicText.includes('breech'));
 });
