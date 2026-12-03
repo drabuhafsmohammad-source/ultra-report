@@ -1480,6 +1480,7 @@ test('Non-cephalic fetal presentation renders cleanly without forcing abnormal h
     });
     assert.equal(imp.isNormal, true, `Expected Impression isNormal: true when only presentation is ${pres}`);
     assert.ok(imp.formattedText.toLowerCase().includes(pres.toLowerCase()));
+    assert.ok(!imp.formattedText.includes('EDD:'), 'Impression should not include EDD by default');
   }
 
   const twinEntry = renderOrganEntry(pp.id, ppPres, undefined, [], {

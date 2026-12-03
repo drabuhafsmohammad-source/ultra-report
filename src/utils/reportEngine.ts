@@ -1496,11 +1496,7 @@ export function generateAutoImpression(params: {
       const gaB = twinRes.twinB.finalGaFormatted !== '—' ? ` ~${twinRes.twinB.finalGaFormatted}` : '';
       const presA = pregnancy.presentation || 'Cephalic';
       const presB = pregnancy.twinB?.presentation || 'Breech';
-      const eddPart =
-        !isCardiacAbsent && twinRes.twinA.finalEddDisplay !== '—'
-          ? ` (EDD: ${twinRes.twinA.finalEddDisplay}${twinRes.twinA.eddMarginLabel ? ` ${twinRes.twinA.eddMarginLabel}` : ''})`
-          : '';
-      summaryLine = `${isCardiacAbsent ? 'Twin intrauterine demise' : 'Live twin intrauterine pregnancy'}${chor}: Twin A${gaA} (${presA}), Twin B${gaB} (${presB})${eddPart}`;
+      summaryLine = `${isCardiacAbsent ? 'Twin intrauterine demise' : 'Live twin intrauterine pregnancy'}${chor}: Twin A${gaA} (${presA}), Twin B${gaB} (${presB})`;
     } else {
       const bio = calculatePregnancyBiometry(pregnancy, scanDate, isEarly);
       const fetalNum = pregnancy.fetalNumber || 'Single';
@@ -1508,15 +1504,11 @@ export function generateAutoImpression(params: {
         ? 'non-viable (absent cardiac activity)'
         : 'live';
       const gaPart = bio.finalGaFormatted !== '—' ? ` of about ${bio.finalGaFormatted}` : '';
-      const eddPart =
-        !isCardiacAbsent && bio.finalEddDisplay !== '—'
-          ? ` (EDD: ${bio.finalEddDisplay}${bio.eddMarginLabel ? ` ${bio.eddMarginLabel}` : ''})`
-          : '';
       const presentationPart =
         !isEarly && pregnancy.presentation
           ? ` with ${pregnancy.presentation.toLowerCase()} presentation`
           : '';
-      summaryLine = `${fetalNum} ${cardiac} intrauterine pregnancy${gaPart}${presentationPart}${eddPart}`;
+      summaryLine = `${fetalNum} ${cardiac} intrauterine pregnancy${gaPart}${presentationPart}`;
     }
 
     if (abnormalities.length === 0) {
