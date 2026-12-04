@@ -23,6 +23,7 @@ import {
   callWorkerApi,
   clearOfflineLicenseCache,
   fetchCommercialProfileFromFirestore,
+  fetchSuperAdminCollectionsFromFirestore,
   getWorkerBaseUrl,
   isFirebaseConfigured,
   saveOfflineLicenseCache,
@@ -30,7 +31,24 @@ import {
   signInWithGoogleFirebase,
   signOutFirebase,
   signUpWithEmailFirebase,
+  upsertFirestoreDoc,
 } from './firebaseClient';
+
+const SUPER_ADMIN_EMAIL = 'drabuhafsmohammad@gmail.com';
+
+function persistToFirestore(
+  mode: CommercialStateSnapshot['mode'],
+  writes: Array<[collectionName: string, docId: string, data: unknown]>
+): void {
+  if (mode !== 'firebase' || writes.length === 0) return;
+  void Promise.all(
+    writes.map(([col, docId, data]) =>
+      upsertFirestoreDoc(col, docId, data as Record<string, unknown>)
+    )
+  ).catch((err) => {
+    console.warn('Firestore sync failed:', err);
+  });
+}
 
 const SANDBOX_STORAGE_KEY = 'ultra_report_commercial_sandbox_v1';
 const MS_PER_DAY = 86400000;
@@ -238,84 +256,114 @@ export function syncCurrentReferences(state: CommercialStateSnapshot): Commercia
   };
 }
 
+export async function hydrateCommercialSessionAction(
+  state: CommercialStateSnapshot,
+  fb: { uid: string; email: string; displayName: string; emailVerified?: boolean }
+): Promise<{
+  nextState: CommercialStateSnapshot;
+  needsOnboarding?: boolean;
+}> {
+  const profile = await fetchCommercialProfileFromFirestore(fb.uid);
+  const pricing = profile.pricing ?? state.pricing;
+  const isSuperAdminEmail = fb.email.toLowerCase() === SUPER_ADMIN_EMAIL;
+
+  if (!profile.user && !isSuperAdminEmail) {
+    const tempUser: CommercialUser = {
+      uid: fb.uid,
+      role: 'personal',
+      displayName: fb.displayName,
+      email: fb.email,
+      status: 'expired',
+      maxDevices: pricing.personalMaxDevices,
+      registeredDeviceHashes: [state.currentDeviceHash],
+      activeSessionTokens: [state.currentSessionToken],
+      createdAt: new Date().toISOString(),
+    };
+    return {
+      nextState: {
+        ...state,
+        currentUser: tempUser,
+        currentCentre: null,
+        pricing,
+      },
+      needsOnboarding: true,
+    };
+  }
+
+  const resolvedUser: CommercialUser =
+    profile.user ??
+    {
+      uid: fb.uid,
+      role: 'super_admin',
+      displayName: fb.displayName || 'Super Admin',
+      email: fb.email,
+      status: 'active',
+      maxDevices: 10,
+      registeredDeviceHashes: [state.currentDeviceHash],
+      activeSessionTokens: [state.currentSessionToken],
+      createdAt: new Date().toISOString(),
+    };
+
+  if (resolvedUser.role === 'super_admin' || isSuperAdminEmail) {
+    const adminCollections = await fetchSuperAdminCollectionsFromFirestore();
+    return {
+      nextState: {
+        ...state,
+        users: adminCollections.users,
+        centres: adminCollections.centres,
+        paymentRequests: adminCollections.paymentRequests,
+        activationCodes: adminCollections.activationCodes,
+        trialDevices: adminCollections.trialDevices,
+        pricing: adminCollections.pricing ?? pricing,
+        currentUser: resolvedUser,
+        currentCentre: null,
+      },
+    };
+  }
+
+  const access = computeLicenseAccessState(
+    resolvedUser,
+    profile.centre,
+    Date.now(),
+    pricing.graceDays
+  );
+  saveOfflineLicenseCache({
+    uid: resolvedUser.uid,
+    role: resolvedUser.role,
+    centreId: resolvedUser.centreId,
+    effectiveStatus: access.effectiveStatus,
+    validUntilServerMs: Date.now() + 72 * 3600 * 1000,
+    cachedAtMs: Date.now(),
+  });
+
+  return {
+    nextState: {
+      ...state,
+      currentUser: resolvedUser,
+      currentCentre: profile.centre,
+      pricing,
+    },
+  };
+}
+
 export async function loginDoctorGoogleAction(
   state: CommercialStateSnapshot
 ): Promise<{ nextState: CommercialStateSnapshot; needsOnboarding?: boolean; error?: string }> {
   if (state.mode === 'firebase') {
     try {
       const fb = await signInWithGoogleFirebase();
-      const profile = await fetchCommercialProfileFromFirestore(fb.uid);
-      if (!profile.user) {
-        if (fb.email.toLowerCase() === 'drabuhafsmohammad@gmail.com') {
-          const superUser: CommercialUser = {
-            uid: fb.uid,
-            role: 'super_admin',
-            displayName: fb.displayName || 'Super Admin',
-            email: fb.email,
-            status: 'active',
-            maxDevices: 10,
-            registeredDeviceHashes: [state.currentDeviceHash],
-            activeSessionTokens: [state.currentSessionToken],
-            createdAt: new Date().toISOString(),
-          };
-          return {
-            nextState: {
-              ...state,
-              currentUser: superUser,
-              currentCentre: null,
-              pricing: profile.pricing ?? state.pricing,
-            },
-          };
-        }
-        const tempUser: CommercialUser = {
-          uid: fb.uid,
-          role: 'personal',
-          displayName: fb.displayName,
-          email: fb.email,
-          status: 'expired',
-          maxDevices: state.pricing.personalMaxDevices,
-          registeredDeviceHashes: [state.currentDeviceHash],
-          activeSessionTokens: [state.currentSessionToken],
-          createdAt: new Date().toISOString(),
-        };
-        return {
-          nextState: {
-            ...state,
-            currentUser: tempUser,
-            currentCentre: null,
-            pricing: profile.pricing ?? state.pricing,
-          },
-          needsOnboarding: true,
-        };
-      }
-      if (getWorkerBaseUrl()) {
+      const hydrated = await hydrateCommercialSessionAction(state, fb);
+      if (
+        !hydrated.needsOnboarding &&
+        getWorkerBaseUrl() &&
+        hydrated.nextState.currentUser?.role !== 'super_admin'
+      ) {
         await callWorkerApi('/api/session/heartbeat', {
           deviceHash: state.currentDeviceHash,
           sessionToken: state.currentSessionToken,
         });
       }
-      const access = computeLicenseAccessState(
-        profile.user,
-        profile.centre,
-        Date.now(),
-        (profile.pricing ?? state.pricing).graceDays
-      );
-      saveOfflineLicenseCache({
-        uid: profile.user.uid,
-        role: profile.user.role,
-        centreId: profile.user.centreId,
-        effectiveStatus: access.effectiveStatus,
-        validUntilServerMs: Date.now() + 72 * 3600 * 1000,
-        cachedAtMs: Date.now(),
-      });
-      return {
-        nextState: {
-          ...state,
-          currentUser: profile.user,
-          currentCentre: profile.centre,
-          pricing: profile.pricing ?? state.pricing,
-        },
-      };
+      return hydrated;
     } catch (err) {
       return { nextState: state, error: err instanceof Error ? err.message : String(err) };
     }
@@ -369,32 +417,7 @@ export async function loginDoctorEmailAction(
           error: 'Please verify your email inbox link before starting a trial or signing in.',
         };
       }
-      const profile = await fetchCommercialProfileFromFirestore(res.uid);
-      if (!profile.user) {
-        const tempUser: CommercialUser = {
-          uid: res.uid,
-          role: 'personal',
-          displayName: res.displayName,
-          email: res.email,
-          status: 'expired',
-          maxDevices: state.pricing.personalMaxDevices,
-          registeredDeviceHashes: [state.currentDeviceHash],
-          activeSessionTokens: [state.currentSessionToken],
-          createdAt: new Date().toISOString(),
-        };
-        return {
-          nextState: { ...state, currentUser: tempUser, currentCentre: null },
-          needsOnboarding: true,
-        };
-      }
-      return {
-        nextState: {
-          ...state,
-          currentUser: profile.user,
-          currentCentre: profile.centre,
-          pricing: profile.pricing ?? state.pricing,
-        },
-      };
+      return await hydrateCommercialSessionAction(state, res);
     } catch (err) {
       return { nextState: state, error: err instanceof Error ? err.message : String(err) };
     }
@@ -907,6 +930,7 @@ export function submitPaymentRequestAction(
     paymentRequests: [req, ...state.paymentRequests],
   };
   saveCommercialState(nextState);
+  persistToFirestore(state.mode, [['paymentRequests', req.id, req]]);
   return { nextState };
 }
 
@@ -925,9 +949,12 @@ export function reviewPaymentRequestAction(
       : r
   );
 
+  const updatedReq = nextRequests.find((r) => r.id === requestId)!;
+
   if (!approve) {
     const next = { ...state, paymentRequests: nextRequests };
     saveCommercialState(next);
+    persistToFirestore(state.mode, [['paymentRequests', updatedReq.id, updatedReq]]);
     return next;
   }
 
@@ -997,6 +1024,18 @@ export function reviewPaymentRequestAction(
     centres: nextCentres,
   });
   saveCommercialState(nextState);
+  const writes: Array<[string, string, unknown]> = [['paymentRequests', updatedReq.id, updatedReq]];
+  if (req.accountType === 'centre' && req.centreId) {
+    const updatedCentre = nextCentres.find((c) => c.id === req.centreId);
+    if (updatedCentre) writes.push(['centres', updatedCentre.id, updatedCentre]);
+    for (const u of nextUsers) {
+      if (u.centreId === req.centreId) writes.push(['users', u.uid, u]);
+    }
+  } else {
+    const updatedUser = nextUsers.find((u) => u.uid === req.uid);
+    if (updatedUser) writes.push(['users', updatedUser.uid, updatedUser]);
+  }
+  persistToFirestore(state.mode, writes);
   return nextState;
 }
 
@@ -1072,6 +1111,7 @@ export function generateActivationCodeAction(
     activationCodes: [rec, ...state.activationCodes],
   };
   saveCommercialState(nextState);
+  persistToFirestore(state.mode, [['activationCodes', rec.code, rec]]);
   return { nextState, code };
 }
 
@@ -1103,6 +1143,13 @@ export function superAdminApproveCentreTrialAction(
     users: nextUsers,
   });
   saveCommercialState(nextState);
+  const writes: Array<[string, string, unknown]> = [];
+  const updatedCentre = nextCentres.find((c) => c.id === centreId);
+  if (updatedCentre) writes.push(['centres', updatedCentre.id, updatedCentre]);
+  for (const u of nextUsers) {
+    if (u.centreId === centreId) writes.push(['users', u.uid, u]);
+  }
+  persistToFirestore(state.mode, writes);
   return nextState;
 }
 
@@ -1201,6 +1248,18 @@ export function superAdminExtendOrUpdateAction(
     centres: nextCentres,
   });
   saveCommercialState(nextState);
+  const writes: Array<[string, string, unknown]> = [];
+  if (params.targetKind === 'centre') {
+    const updatedCentre = nextCentres.find((c) => c.id === params.targetId);
+    if (updatedCentre) writes.push(['centres', updatedCentre.id, updatedCentre]);
+    for (const u of nextUsers) {
+      if (u.centreId === params.targetId) writes.push(['users', u.uid, u]);
+    }
+  } else {
+    const updatedUser = nextUsers.find((u) => u.uid === params.targetId);
+    if (updatedUser) writes.push(['users', updatedUser.uid, updatedUser]);
+  }
+  persistToFirestore(state.mode, writes);
   return nextState;
 }
 
@@ -1213,6 +1272,7 @@ export function updatePricingConfigAction(
     pricing: { ...state.pricing, ...patch },
   };
   saveCommercialState(nextState);
+  persistToFirestore(state.mode, [['pricingConfig', 'default', nextState.pricing]]);
   return nextState;
 }
 

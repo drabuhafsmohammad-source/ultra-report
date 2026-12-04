@@ -61,7 +61,12 @@ import type { QuickMacro } from './data/quickMacros';
 import type { LocalParseResult } from './utils/shorthandParser';
 import type { CommercialStateSnapshot } from './types/commercial';
 import { computeLicenseAccessState } from './utils/commercialLogic';
-import { loadCommercialState, saveCommercialState } from './utils/commercialStore';
+import {
+  hydrateCommercialSessionAction,
+  loadCommercialState,
+  saveCommercialState,
+} from './utils/commercialStore';
+import { subscribeFirebaseAuthUser } from './utils/firebaseClient';
 import { computeDeviceFingerprintHash } from './utils/deviceFingerprint';
 
 const DEFAULT_ORGAN: OrganState = {
@@ -138,6 +143,8 @@ export default function App() {
   const settingsMediaModifiedRef = useRef(false);
   const pendingPrintResetRef = useRef(false);
   const lastAutoDayRef = useRef(todayIso());
+  const commercialStateRef = useRef(commercialState);
+  commercialStateRef.current = commercialState;
 
   useEffect(() => {
     void computeDeviceFingerprintHash().then((hash) => {
@@ -149,6 +156,37 @@ export default function App() {
       });
     });
   }, []);
+
+  useEffect(() => {
+    if (commercialState.mode !== 'firebase') return;
+    let cancelled = false;
+    let unsubscribe = () => {};
+    void subscribeFirebaseAuthUser(async (fbUser) => {
+      if (cancelled) return;
+      if (!fbUser) return;
+      try {
+        const res = await hydrateCommercialSessionAction(commercialStateRef.current, fbUser);
+        if (!cancelled) {
+          setCommercialState(res.nextState);
+          if (res.needsOnboarding) {
+            setAuthOpen(true);
+          }
+        }
+      } catch (err) {
+        console.warn('Session restore failed:', err);
+      }
+    }).then((unsub) => {
+      if (cancelled) {
+        unsub();
+      } else {
+        unsubscribe = unsub;
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [commercialState.mode]);
 
   const licenseAccess = useMemo(
     () =>

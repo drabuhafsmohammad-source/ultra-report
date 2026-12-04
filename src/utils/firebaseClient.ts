@@ -1,6 +1,9 @@
 import type {
+  ActivationCodeRecord,
   CommercialUser,
+  DeviceTrialRecord,
   DiagnosticCentre,
+  PaymentRequestRecord,
   PricingConfig,
 } from '../types/commercial';
 
@@ -182,6 +185,65 @@ export async function fetchCommercialProfileFromFirestore(uid: string): Promise<
   const pricing = pricingSnap.exists() ? (pricingSnap.data() as PricingConfig) : null;
 
   return { user, centre, pricing };
+}
+
+export async function upsertFirestoreDoc(
+  collectionName: string,
+  docId: string,
+  data: Record<string, unknown>
+): Promise<void> {
+  if (!isFirebaseConfigured()) return;
+  const { db } = await getFirebaseServices();
+  const { doc, setDoc } = await import('firebase/firestore');
+  await setDoc(doc(db, collectionName, docId), data, { merge: true });
+}
+
+export async function fetchSuperAdminCollectionsFromFirestore(): Promise<{
+  users: CommercialUser[];
+  centres: DiagnosticCentre[];
+  paymentRequests: PaymentRequestRecord[];
+  activationCodes: ActivationCodeRecord[];
+  trialDevices: DeviceTrialRecord[];
+  pricing: PricingConfig | null;
+}> {
+  const { db } = await getFirebaseServices();
+  const { collection, doc, getDoc, getDocs } = await import('firebase/firestore');
+  const [usersSnap, centresSnap, paySnap, codesSnap, devSnap, pricingSnap] = await Promise.all([
+    getDocs(collection(db, 'users')),
+    getDocs(collection(db, 'centres')),
+    getDocs(collection(db, 'paymentRequests')),
+    getDocs(collection(db, 'activationCodes')),
+    getDocs(collection(db, 'trialDevices')),
+    getDoc(doc(db, 'pricingConfig', 'default')),
+  ]);
+  return {
+    users: usersSnap.docs.map((d) => d.data() as CommercialUser),
+    centres: centresSnap.docs.map((d) => d.data() as DiagnosticCentre),
+    paymentRequests: paySnap.docs.map((d) => d.data() as PaymentRequestRecord),
+    activationCodes: codesSnap.docs.map((d) => d.data() as ActivationCodeRecord),
+    trialDevices: devSnap.docs.map((d) => d.data() as DeviceTrialRecord),
+    pricing: pricingSnap.exists() ? (pricingSnap.data() as PricingConfig) : null,
+  };
+}
+
+export async function subscribeFirebaseAuthUser(
+  onUser: (user: { uid: string; email: string; displayName: string; emailVerified: boolean } | null) => void
+): Promise<() => void> {
+  if (!isFirebaseConfigured()) return () => {};
+  const { auth } = await getFirebaseServices();
+  const { onAuthStateChanged } = await import('firebase/auth');
+  return onAuthStateChanged(auth, (u) => {
+    if (!u) {
+      onUser(null);
+      return;
+    }
+    onUser({
+      uid: u.uid,
+      email: u.email || '',
+      displayName: u.displayName || u.email || 'Doctor',
+      emailVerified: u.emailVerified,
+    });
+  });
 }
 
 export function saveOfflineLicenseCache(cache: OfflineLicenseCache): void {
