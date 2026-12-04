@@ -6,7 +6,10 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isSignedIn() && request.auth.token.role == 'super_admin';
+      return isSignedIn() && (
+        request.auth.token.role == 'super_admin' ||
+        (request.auth.token.email == 'drabuhafsmohammad@gmail.com' && request.auth.token.email_verified == true)
+      );
     }
 
     match /pricingConfig/{docId} {
