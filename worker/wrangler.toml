@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-01-01"
 
 [vars]
-ALLOWED_ORIGIN = "https://ultra.report"
+ALLOWED_ORIGIN = "https://ultra-report.pages.dev,https://ultra.report"
 
 # Set secrets via Wrangler CLI before deploying:
 # npx wrangler secret put FIREBASE_PROJECT_ID

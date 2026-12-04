@@ -28,6 +28,25 @@ interface FirebaseTokenPayload {
   exp?: number;
 }
 
+function resolveAllowedOrigin(request: Request, env: Env): string {
+  const reqOrigin = request.headers.get('Origin') || '';
+  const configured = (env.ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (
+    reqOrigin &&
+    (configured.includes(reqOrigin) ||
+      reqOrigin === 'https://ultra.report' ||
+      reqOrigin === 'https://ultra-report.pages.dev' ||
+      /^https:\/\/[a-z0-9-]+\.ultra-report\.pages\.dev$/i.test(reqOrigin) ||
+      /^http:\/\/localhost:\d+$/.test(reqOrigin))
+  ) {
+    return reqOrigin;
+  }
+  return configured[0] || 'https://ultra-report.pages.dev';
+}
+
 function corsHeaders(origin?: string): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin || '*',
@@ -235,7 +254,7 @@ async function signOfflineToken(payload: Record<string, unknown>, secret: string
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const origin = env.ALLOWED_ORIGIN || request.headers.get('Origin') || '*';
+    const origin = resolveAllowedOrigin(request, env);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
