@@ -23,6 +23,7 @@ import {
   callWorkerApi,
   clearOfflineLicenseCache,
   fetchCommercialProfileFromFirestore,
+  getWorkerBaseUrl,
   isFirebaseConfigured,
   saveOfflineLicenseCache,
   signInWithEmailFirebase,
@@ -245,6 +246,27 @@ export async function loginDoctorGoogleAction(
       const fb = await signInWithGoogleFirebase();
       const profile = await fetchCommercialProfileFromFirestore(fb.uid);
       if (!profile.user) {
+        if (fb.email.toLowerCase() === 'drabuhafsmohammad@gmail.com') {
+          const superUser: CommercialUser = {
+            uid: fb.uid,
+            role: 'super_admin',
+            displayName: fb.displayName || 'Super Admin',
+            email: fb.email,
+            status: 'active',
+            maxDevices: 10,
+            registeredDeviceHashes: [state.currentDeviceHash],
+            activeSessionTokens: [state.currentSessionToken],
+            createdAt: new Date().toISOString(),
+          };
+          return {
+            nextState: {
+              ...state,
+              currentUser: superUser,
+              currentCentre: null,
+              pricing: profile.pricing ?? state.pricing,
+            },
+          };
+        }
         const tempUser: CommercialUser = {
           uid: fb.uid,
           role: 'personal',
@@ -266,10 +288,12 @@ export async function loginDoctorGoogleAction(
           needsOnboarding: true,
         };
       }
-      await callWorkerApi('/api/session/heartbeat', {
-        deviceHash: state.currentDeviceHash,
-        sessionToken: state.currentSessionToken,
-      });
+      if (getWorkerBaseUrl()) {
+        await callWorkerApi('/api/session/heartbeat', {
+          deviceHash: state.currentDeviceHash,
+          sessionToken: state.currentSessionToken,
+        });
+      }
       const access = computeLicenseAccessState(
         profile.user,
         profile.centre,
