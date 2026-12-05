@@ -21,6 +21,7 @@ import {
 } from './commercialLogic';
 import {
   callWorkerApi,
+  claimTrialDirectInFirestore,
   clearOfflineLicenseCache,
   fetchCommercialProfileFromFirestore,
   fetchSuperAdminCollectionsFromFirestore,
@@ -568,14 +569,50 @@ export async function claimTrialAction(
   }
 ): Promise<{ nextState: CommercialStateSnapshot; error?: string }> {
   if (state.mode === 'firebase') {
+    const uid = state.currentUser?.uid;
+    if (!uid) {
+      return { nextState: state, error: 'Please sign in first.' };
+    }
     try {
-      const data = await callWorkerApi<{
-        user: CommercialUser;
-        centre: DiagnosticCentre | null;
-      }>('/api/trial/claim', {
-        ...params,
+      if (getWorkerBaseUrl()) {
+        try {
+          const data = await callWorkerApi<{
+            user: CommercialUser;
+            centre: DiagnosticCentre | null;
+          }>('/api/trial/claim', {
+            ...params,
+            deviceHash: state.currentDeviceHash,
+            sessionToken: state.currentSessionToken,
+          });
+          return {
+            nextState: {
+              ...state,
+              currentUser: data.user,
+              currentCentre: data.centre,
+            },
+          };
+        } catch (workerErr) {
+          const msg = workerErr instanceof Error ? workerErr.message : String(workerErr);
+          if (/already claimed|blocked/i.test(msg)) {
+            return { nextState: state, error: msg };
+          }
+          // Fall back to direct Firestore trial creation if Worker Admin SDK secrets are not configured yet
+        }
+      }
+
+      const data = await claimTrialDirectInFirestore({
+        uid,
+        accountType: params.accountType,
+        displayName: params.displayName,
+        email: params.email || state.currentUser?.email || '',
+        phone: params.phone,
+        centreName: params.centreName,
+        requestedSeats: params.requestedSeats,
         deviceHash: state.currentDeviceHash,
         sessionToken: state.currentSessionToken,
+        trialDays: state.pricing.trialDays,
+        personalMaxDevices: state.pricing.personalMaxDevices,
+        minCentreSeats: state.pricing.minCentreSeats,
       });
       return {
         nextState: {

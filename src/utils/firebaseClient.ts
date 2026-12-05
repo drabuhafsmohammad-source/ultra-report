@@ -198,6 +198,105 @@ export async function upsertFirestoreDoc(
   await setDoc(doc(db, collectionName, docId), data, { merge: true });
 }
 
+export async function claimTrialDirectInFirestore(params: {
+  uid: string;
+  accountType: 'personal' | 'centre';
+  displayName: string;
+  email: string;
+  phone: string;
+  centreName?: string;
+  requestedSeats?: number;
+  deviceHash: string;
+  sessionToken: string;
+  trialDays: number;
+  personalMaxDevices: number;
+  minCentreSeats: number;
+}): Promise<{ user: CommercialUser; centre: DiagnosticCentre | null }> {
+  const { db } = await getFirebaseServices();
+  const { doc, getDoc, setDoc } = await import('firebase/firestore');
+
+  const deviceRef = doc(db, 'trialDevices', params.deviceHash);
+  const existingDevice = await getDoc(deviceRef);
+  if (existingDevice.exists()) {
+    throw new Error(
+      'Same-device Free Trial blocked: a 30-day free trial was already claimed on this PC/browser. Please upgrade or contact Super Admin.'
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const trialEnd = new Date(Date.now() + params.trialDays * 86400000).toISOString();
+
+  await setDoc(deviceRef, {
+    deviceHash: params.deviceHash,
+    firstUsedAt: nowIso,
+    firstUid: params.uid,
+    accountType: params.accountType,
+    blocked: false,
+  });
+
+  if (params.accountType === 'personal') {
+    const newUser: CommercialUser = {
+      uid: params.uid,
+      role: 'personal',
+      displayName: params.displayName.trim() || 'Doctor',
+      email: params.email.trim().toLowerCase(),
+      phone: params.phone.trim(),
+      status: 'trial',
+      trialStartedAt: nowIso,
+      trialEndsAt: trialEnd,
+      maxDevices: params.personalMaxDevices,
+      registeredDeviceHashes: [params.deviceHash],
+      activeSessionTokens: [params.sessionToken],
+      createdAt: nowIso,
+    };
+    await setDoc(doc(db, 'users', params.uid), newUser);
+    return { user: newUser, centre: null };
+  }
+
+  const seats = Math.max(params.minCentreSeats, params.requestedSeats ?? 2);
+  const centreId = `centre_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const codeBase = (params.centreName || 'ULTRA')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 6) || 'ULTRA';
+  const centreCode = `${codeBase}${Math.floor(10 + Math.random() * 89)}`;
+
+  const newCentre: DiagnosticCentre = {
+    id: centreId,
+    name: params.centreName?.trim() || 'Diagnostic Centre',
+    centreCode,
+    phone: params.phone.trim(),
+    adminUid: params.uid,
+    maxUsers: seats,
+    activeUsersCount: 1,
+    status: 'trial',
+    trialStartedAt: nowIso,
+    trialEndsAt: trialEnd,
+    pendingApproval: true,
+    createdAt: nowIso,
+  };
+
+  const adminUser: CommercialUser = {
+    uid: params.uid,
+    role: 'centre_admin',
+    displayName: params.displayName.trim() || 'Centre Admin',
+    email: params.email.trim().toLowerCase(),
+    phone: params.phone.trim(),
+    centreId,
+    status: 'trial',
+    trialStartedAt: nowIso,
+    trialEndsAt: trialEnd,
+    maxDevices: seats,
+    registeredDeviceHashes: [params.deviceHash],
+    activeSessionTokens: [params.sessionToken],
+    createdAt: nowIso,
+  };
+
+  await setDoc(doc(db, 'centres', centreId), newCentre);
+  await setDoc(doc(db, 'users', params.uid), adminUser);
+  return { user: adminUser, centre: newCentre };
+}
+
 export async function fetchSuperAdminCollectionsFromFirestore(): Promise<{
   users: CommercialUser[];
   centres: DiagnosticCentre[];

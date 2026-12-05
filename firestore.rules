@@ -19,18 +19,31 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isSuperAdmin() || (isSignedIn() && request.auth.uid == userId);
-      // Plan status, role, and expiry fields are written strictly by Super Admin or Cloudflare Worker Admin SDK
-      allow write: if isSuperAdmin();
+      // Users may only create their own initial trial profile once; upgrades/renewals are Super Admin or Worker only
+      allow create: if isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.role in ['personal', 'centre_admin'] &&
+        request.resource.data.status == 'trial';
+      allow update, delete: if isSuperAdmin();
     }
 
     match /centres/{centreId} {
       allow read: if isSuperAdmin() ||
         (isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.centreId == centreId);
-      allow write: if isSuperAdmin();
+      allow create: if isSignedIn() &&
+        request.resource.data.adminUid == request.auth.uid &&
+        request.resource.data.status == 'trial' &&
+        request.resource.data.pendingApproval == true;
+      allow update, delete: if isSuperAdmin();
     }
 
     match /trialDevices/{deviceHash} {
-      allow read, write: if isSuperAdmin();
+      allow read: if isSuperAdmin() || isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.firstUid == request.auth.uid &&
+        !exists(/databases/$(database)/documents/trialDevices/$(deviceHash));
+      allow update, delete: if isSuperAdmin();
     }
 
     match /paymentRequests/{requestId} {

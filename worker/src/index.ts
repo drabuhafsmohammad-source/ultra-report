@@ -120,6 +120,9 @@ async function verifyFirebaseIdToken(
 }
 
 async function getGoogleAdminAccessToken(env: Env): Promise<string> {
+  if (!env.FIREBASE_PRIVATE_KEY || !env.FIREBASE_CLIENT_EMAIL) {
+    throw new Error('Worker Admin SDK secret not configured.');
+  }
   const pem = env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
     .replace('-----BEGIN PRIVATE KEY-----', '')
     .replace('-----END PRIVATE KEY-----', '')
