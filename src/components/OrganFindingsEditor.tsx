@@ -157,6 +157,7 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
   onSelectPreset,
 }) => {
   const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -212,8 +213,16 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
         data-testid={`more-pathologies-btn-${organId}`}
         onClick={() => {
           setOpen((prev) => {
-            if (prev) setQuery('');
-            return !prev;
+            if (prev) {
+              setQuery('');
+              return false;
+            }
+            const rect = containerRef.current?.getBoundingClientRect();
+            const shouldFlip = Boolean(
+              rect && window.innerHeight - rect.bottom < 290 && rect.top > 290
+            );
+            setOpenUpward(shouldFlip);
+            return true;
           });
         }}
         className={`inline-flex items-center gap-1 rounded-lg border border-dashed px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
@@ -240,7 +249,9 @@ const AdvancedPathologyDropdown: React.FC<AdvancedPathologyDropdownProps> = ({
           role="listbox"
           aria-label={`Advanced pathologies for ${organLabel}`}
           data-testid={`more-pathologies-menu-${organId}`}
-          className="absolute left-0 top-full z-30 mt-1.5 w-72 sm:w-80 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-slate-900/10"
+          className={`absolute left-0 z-50 w-72 sm:w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-slate-900/15 ${
+            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          }`}
         >
           {/* Search Input */}
           <div className="flex items-center gap-1.5 border-b border-slate-100 px-3 py-2">
@@ -545,10 +556,10 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
   return (
     <section
       aria-label="Organ Findings"
-      className="rounded-xl bg-white shadow-sm ring-1 ring-slate-900/5 overflow-hidden"
+      className="rounded-xl bg-white shadow-sm ring-1 ring-slate-900/5"
     >
       {/* Slim Colourful Top Accent Strip */}
-      <div className="h-[3px] w-full bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-500" />
+      <div className="h-[3px] w-full overflow-hidden rounded-t-xl bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-500" />
 
       <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-gradient-to-r from-teal-50/50 via-white to-cyan-50/40">
         <div className="flex items-center gap-2">
