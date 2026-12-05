@@ -1954,7 +1954,6 @@ export default function App() {
         onClose={() => setUpgradeOpen(false)}
         commercialState={commercialState}
         onUpdateCommercialState={setCommercialState}
-        onOpenAccount={() => setAuthOpen(true)}
       />
 
       <CentreAdminModal

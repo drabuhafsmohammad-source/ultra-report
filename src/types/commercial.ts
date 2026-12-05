@@ -33,7 +33,7 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
   graceDays: 3,
   personalMaxDevices: 2,
   bkashNumber: '01XXXXXXXXX',
-  nagadNumber: '01XXXXXXXXX',
+  nagadNumber: '',
 };
 
 export interface CommercialUser {

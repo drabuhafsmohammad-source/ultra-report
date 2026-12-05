@@ -359,10 +359,18 @@ export async function loginDoctorGoogleAction(
         getWorkerBaseUrl() &&
         hydrated.nextState.currentUser?.role !== 'super_admin'
       ) {
-        await callWorkerApi('/api/session/heartbeat', {
-          deviceHash: state.currentDeviceHash,
-          sessionToken: state.currentSessionToken,
-        });
+        try {
+          await callWorkerApi('/api/session/heartbeat', {
+            deviceHash: state.currentDeviceHash,
+            sessionToken: state.currentSessionToken,
+          });
+        } catch (hbErr) {
+          const msg = hbErr instanceof Error ? hbErr.message : String(hbErr);
+          if (/device|limit|blocked|revoked|suspended/i.test(msg)) {
+            return { nextState: state, error: msg };
+          }
+          // Ignore Worker Admin SDK not-configured / transient errors when Firestore session is already valid
+        }
       }
       return hydrated;
     } catch (err) {

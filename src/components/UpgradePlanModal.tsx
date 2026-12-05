@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, CreditCard, Plus, Ticket, Users, X } from 'lucide-react';
+import { CheckCircle2, CreditCard, LogOut, Plus, Ticket, Users, X } from 'lucide-react';
 import type { BillingCycle, CommercialStateSnapshot } from '../types/commercial';
 import {
   calculateAddSeatProRataBdt,
@@ -8,6 +8,7 @@ import {
   computeLicenseAccessState,
 } from '../utils/commercialLogic';
 import {
+  logoutCommercialAction,
   redeemActivationCodeAction,
   submitPaymentRequestAction,
 } from '../utils/commercialStore';
@@ -17,7 +18,6 @@ interface UpgradePlanModalProps {
   onClose: () => void;
   commercialState: CommercialStateSnapshot;
   onUpdateCommercialState: (next: CommercialStateSnapshot) => void;
-  onOpenAccount?: () => void;
 }
 
 export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
@@ -25,7 +25,6 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
   onClose,
   commercialState,
   onUpdateCommercialState,
-  onOpenAccount,
 }) => {
   const { currentUser, currentCentre, pricing } = commercialState;
   const isCentre =
@@ -47,6 +46,9 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
 
   const access = computeLicenseAccessState(currentUser, currentCentre, Date.now(), pricing.graceDays);
   const remainingDays = Math.max(1, access.daysRemaining || 30);
+  const rawNagad = (pricing.nagadNumber || '').trim();
+  const hasNagad = Boolean(rawNagad) && rawNagad !== '01XXXXXXXXX';
+  const activeMethod: 'bKash' | 'Nagad' = hasNagad ? method : 'bKash';
 
   const amountBdt = !isCentre
     ? calculatePersonalPlanPriceBdt(cycle, pricing)
@@ -69,7 +71,7 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
         : requestType === 'add_seats'
           ? addSeatsCount
           : totalSeats,
-      method,
+      method: activeMethod,
       trxId,
       senderPhone,
     });
@@ -81,7 +83,7 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
     setTrxId('');
     setStatusMsg({
       ok: true,
-      text: `Payment request (${amountBdt}৳ via ${method}) submitted! Super Admin will verify & approve shortly.`,
+      text: `Payment request (${amountBdt}৳ via ${activeMethod}) submitted! Super Admin will verify & approve shortly.`,
     });
   };
 
@@ -109,34 +111,50 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
           <div className="flex items-center gap-2">
             <CreditCard className="h-4 w-4 text-teal-700" />
             <h2 id="upgrade-plan-title" className="font-display text-base font-bold text-slate-900">
-              {isCentre ? 'Diagnostic Centre Plan & Flexible Seats' : 'Personal Plan & Renewal'}
+              {isCentre ? 'Account & Diagnostic Centre Plan' : 'Account & Personal Plan'}
             </h2>
           </div>
-          <div className="flex items-center gap-2">
-            {onOpenAccount && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAccount();
-                }}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Account / Sign Out
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
+          <button
+            type="button"
+            onClick={onClose}
             aria-label="Close upgrade modal"
             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
-          </div>
         </div>
 
         <div className="clinical-scroll flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Logged-in Account & Sign Out */}
+          <div className="rounded-lg border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm font-bold text-slate-900">
+                  {currentUser.displayName}
+                </span>
+                <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                  {currentUser.role.replace('_', ' ')}
+                </span>
+              </div>
+              <div className="text-xs text-slate-600 mt-0.5">
+                {currentCentre
+                  ? `${currentCentre.name} · Code: ${currentCentre.centreCode}`
+                  : currentUser.email}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const next = await logoutCommercialAction(commercialState);
+                onUpdateCommercialState(next);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
+          </div>
           {/* Current Status */}
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -307,13 +325,15 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
 
           {/* bKash / Nagad TrxID Form */}
           <form onSubmit={handleSubmitPayment} className="rounded-lg border border-slate-200 p-4 space-y-2.5">
-            <div className="text-xs font-bold text-slate-900">Pay via bKash / Nagad</div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="text-xs font-bold text-slate-900">
+              {hasNagad ? 'Pay via bKash / Nagad' : 'Pay via bKash'}
+            </div>
+            <div className={`grid gap-2 text-xs ${hasNagad ? 'grid-cols-2' : 'grid-cols-1'}`}>
               <button
                 type="button"
                 onClick={() => setMethod('bKash')}
                 className={`rounded-md border px-3 py-2 text-left cursor-pointer ${
-                  method === 'bKash'
+                  activeMethod === 'bKash'
                     ? 'border-pink-600 bg-pink-50/70 text-pink-950'
                     : 'border-slate-200 text-slate-700'
                 }`}
@@ -321,25 +341,27 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
                 <div className="font-bold">bKash</div>
                 <div className="font-mono-tabular text-[11px]">{pricing.bkashNumber}</div>
               </button>
-              <button
-                type="button"
-                onClick={() => setMethod('Nagad')}
-                className={`rounded-md border px-3 py-2 text-left cursor-pointer ${
-                  method === 'Nagad'
-                    ? 'border-orange-600 bg-orange-50/70 text-orange-950'
-                    : 'border-slate-200 text-slate-700'
-                }`}
-              >
-                <div className="font-bold">Nagad</div>
-                <div className="font-mono-tabular text-[11px]">{pricing.nagadNumber}</div>
-              </button>
+              {hasNagad && (
+                <button
+                  type="button"
+                  onClick={() => setMethod('Nagad')}
+                  className={`rounded-md border px-3 py-2 text-left cursor-pointer ${
+                    activeMethod === 'Nagad'
+                      ? 'border-orange-600 bg-orange-50/70 text-orange-950'
+                      : 'border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <div className="font-bold">Nagad</div>
+                  <div className="font-mono-tabular text-[11px]">{pricing.nagadNumber}</div>
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
               <input
                 required
                 value={senderPhone}
                 onChange={(e) => setSenderPhone(e.target.value)}
-                placeholder="Your bKash/Nagad Number"
+                placeholder={hasNagad ? 'Your bKash/Nagad Number' : 'Your bKash Number'}
                 className="h-8 rounded-md border border-slate-300 px-2.5 text-xs font-mono-tabular"
               />
               <input
