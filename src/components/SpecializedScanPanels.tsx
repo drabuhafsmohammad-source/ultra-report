@@ -103,6 +103,17 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
   softTissue,
   onChangeSoftTissue,
 }) => {
+  const [showPrevScan, setShowPrevScan] = React.useState(
+    Boolean(
+      pregnancy.prevScanDate ||
+        pregnancy.prevScanGaWeeks ||
+        pregnancy.eddMode === 'prev_scan'
+    )
+  );
+  const prevScanExpanded =
+    showPrevScan ||
+    Boolean(pregnancy.prevScanDate || pregnancy.prevScanGaWeeks || pregnancy.eddMode === 'prev_scan');
+
   if (kind === 'breast') {
     const biradsTone =
       breast.birads.startsWith('BI-RADS 4') || breast.birads.startsWith('BI-RADS 5')
@@ -1639,88 +1650,117 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
           </div>
         )}
 
-        {/* Previous Early Scan -> Expected GA Today & Growth Comparison Calculator (2nd/3rd Trimester) */}
+        {/* Previous Early Scan -> Expected GA Today & Growth Comparison Calculator (2nd/3rd Trimester, Hidden by Default) */}
         {!isEarly && (
-          <div className="rounded-md border border-indigo-200/80 bg-indigo-50/40 p-2.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-indigo-950">
-                Previous Early USG Reference (Optional — Auto-computes Expected GA Today &amp; Growth Lag)
-              </span>
-              {bio.expectedGaByPrevScanFormatted && (
-                <span className="font-mono-tabular font-bold text-indigo-800">
-                  Expected Today: {bio.expectedGaByPrevScanFormatted} · Assigned EDD: {bio.assignedEddByPrevScanDisplay}
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-12 gap-2 items-end">
-              <div className="col-span-3 sm:col-span-5">
-                <label htmlFor="prev-scan-date" className="block text-[11px] font-medium text-slate-600 mb-0.5">
-                  Prev. Scan Date
-                </label>
-                <input
-                  id="prev-scan-date"
-                  type="date"
-                  value={pregnancy.prevScanDate || ''}
-                  onChange={(e) => onChangePregnancy({ prevScanDate: e.target.value })}
-                  className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
-                />
-              </div>
-              <div className="col-span-1 sm:col-span-2">
-                <label htmlFor="prev-scan-wks" className="block text-[11px] font-medium text-slate-600 mb-0.5">
-                  Prev. Wks
-                </label>
-                <input
-                  id="prev-scan-wks"
-                  type="number"
-                  min={4}
-                  max={40}
-                  value={pregnancy.prevScanGaWeeks || ''}
-                  onChange={(e) => onChangePregnancy({ prevScanGaWeeks: e.target.value })}
-                  placeholder="9"
-                  className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
-                />
-              </div>
-              <div className="col-span-1 sm:col-span-2">
-                <label htmlFor="prev-scan-days" className="block text-[11px] font-medium text-slate-600 mb-0.5">
-                  Prev. Days
-                </label>
-                <input
-                  id="prev-scan-days"
-                  type="number"
-                  min={0}
-                  max={6}
-                  value={pregnancy.prevScanGaDays || ''}
-                  onChange={(e) => onChangePregnancy({ prevScanGaDays: e.target.value })}
-                  placeholder="2"
-                  className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
-                />
-              </div>
-              <div className="col-span-1 sm:col-span-3">
-                {bio.growthLagDays !== null && Math.abs(bio.growthLagDays) >= 14 ? (
-                  <div
-                    className={`rounded px-2 py-1 text-[10.5px] font-semibold leading-tight ${
-                      bio.growthLagDays >= 14
-                        ? 'bg-rose-100 text-rose-900 ring-1 ring-rose-300'
-                        : 'bg-amber-100 text-amber-900 ring-1 ring-amber-300'
-                    }`}
-                  >
-                    {bio.growthLagDays >= 14
-                      ? `Lags by ${bio.growthLagDays}d (Rule out FGR)`
-                      : `Ahead by ${Math.abs(bio.growthLagDays)}d (LGA?)`}
+          <div>
+            {!prevScanExpanded ? (
+              <button
+                type="button"
+                onClick={() => setShowPrevScan(true)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-indigo-300 bg-indigo-50/40 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-50 cursor-pointer"
+              >
+                + Previous Early USG Reference (Expected GA &amp; Growth Lag)
+              </button>
+            ) : (
+              <div className="rounded-md border border-indigo-200/80 bg-indigo-50/40 p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-indigo-950">
+                    Previous Early USG Reference (Expected GA Today &amp; Growth Lag)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {bio.expectedGaByPrevScanFormatted && (
+                      <span className="font-mono-tabular font-bold text-indigo-800">
+                        Expected Today: {bio.expectedGaByPrevScanFormatted} · Assigned EDD: {bio.assignedEddByPrevScanDisplay}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPrevScan(false);
+                        onChangePregnancy({
+                          prevScanDate: '',
+                          prevScanGaWeeks: '',
+                          prevScanGaDays: '',
+                          ...(pregnancy.eddMode === 'prev_scan' ? { eddMode: 'auto' } : {}),
+                        });
+                      }}
+                      className="text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      Hide
+                    </button>
                   </div>
-                ) : bio.expectedGaByPrevScanFormatted ? (
-                  <button
-                    type="button"
-                    onClick={() => onChangePregnancy({ eddMode: 'prev_scan' })}
-                    className="h-7.5 w-full rounded bg-indigo-600 px-2 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
-                  >
-                    {pregnancy.eddMode === 'prev_scan' ? 'Using Assigned EDD' : 'Use Assigned EDD'}
-                  </button>
-                ) : (
-                  <div className="text-[11px] text-slate-500 pb-1">Enter 1st trim. report</div>
-                )}
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-12 gap-2 items-end">
+                  <div className="col-span-3 sm:col-span-5">
+                    <label htmlFor="prev-scan-date" className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                      Prev. Scan Date
+                    </label>
+                    <input
+                      id="prev-scan-date"
+                      type="date"
+                      value={pregnancy.prevScanDate || ''}
+                      onChange={(e) => onChangePregnancy({ prevScanDate: e.target.value })}
+                      className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    />
+                  </div>
+                  <div className="col-span-1 sm:col-span-2">
+                    <label htmlFor="prev-scan-wks" className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                      Prev. Wks
+                    </label>
+                    <input
+                      id="prev-scan-wks"
+                      type="number"
+                      min={4}
+                      max={40}
+                      value={pregnancy.prevScanGaWeeks || ''}
+                      onChange={(e) => onChangePregnancy({ prevScanGaWeeks: e.target.value })}
+                      placeholder="9"
+                      className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    />
+                  </div>
+                  <div className="col-span-1 sm:col-span-2">
+                    <label htmlFor="prev-scan-days" className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                      Prev. Days
+                    </label>
+                    <input
+                      id="prev-scan-days"
+                      type="number"
+                      min={0}
+                      max={6}
+                      value={pregnancy.prevScanGaDays || ''}
+                      onChange={(e) => onChangePregnancy({ prevScanGaDays: e.target.value })}
+                      placeholder="2"
+                      className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    />
+                  </div>
+                  <div className="col-span-1 sm:col-span-3">
+                    {bio.growthLagDays !== null && Math.abs(bio.growthLagDays) >= 14 ? (
+                      <div
+                        className={`rounded px-2 py-1 text-[10.5px] font-semibold leading-tight ${
+                          bio.growthLagDays >= 14
+                            ? 'bg-rose-100 text-rose-900 ring-1 ring-rose-300'
+                            : 'bg-amber-100 text-amber-900 ring-1 ring-amber-300'
+                        }`}
+                      >
+                        {bio.growthLagDays >= 14
+                          ? `Lags by ${bio.growthLagDays}d (Rule out FGR)`
+                          : `Ahead by ${Math.abs(bio.growthLagDays)}d (LGA?)`}
+                      </div>
+                    ) : bio.expectedGaByPrevScanFormatted ? (
+                      <button
+                        type="button"
+                        onClick={() => onChangePregnancy({ eddMode: 'prev_scan' })}
+                        className="h-7.5 w-full rounded bg-indigo-600 px-2 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+                      >
+                        {pregnancy.eddMode === 'prev_scan' ? 'Using Assigned EDD' : 'Use Assigned EDD'}
+                      </button>
+                    ) : (
+                      <div className="text-[11px] text-slate-500 pb-1">Enter 1st trim. report</div>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 

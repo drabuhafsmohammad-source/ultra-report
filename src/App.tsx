@@ -202,11 +202,14 @@ export default function App() {
   );
 
   const isSoftLocked =
-    (commercialState.enforceLoginGate || commercialState.currentUser !== null) &&
-    !licenseAccess.canPrintAndCreate;
+    commercialState.currentUser !== null && !licenseAccess.canPrintAndCreate;
 
-  const isBlockingAuthGate =
-    commercialState.enforceLoginGate && commercialState.currentUser === null;
+  const isPrintAuthRequired =
+    (commercialState.enforceLoginGate || commercialState.mode === 'firebase') &&
+    commercialState.currentUser === null;
+
+  // Everything can be used without login; login is only prompted when printing
+  const isBlockingAuthGate = false;
 
   // Keep report date synced to today's calendar date if the tab stays open past midnight
   useEffect(() => {
@@ -603,6 +606,11 @@ export default function App() {
   );
 
   const handlePrint = useCallback(() => {
+    if (isPrintAuthRequired) {
+      showToast('Please sign in (or start your 30-day free trial) to print reports.', 'error');
+      setAuthOpen(true);
+      return;
+    }
     if (isSoftLocked) {
       showToast(
         licenseAccess.lockReason || 'Plan expired or awaiting verification. Please upgrade or sign in.',
@@ -618,6 +626,7 @@ export default function App() {
     }
     window.print();
   }, [
+    isPrintAuthRequired,
     isSoftLocked,
     licenseAccess.lockReason,
     commercialState.currentUser,
@@ -632,27 +641,16 @@ export default function App() {
   };
 
   const handleSaveAndNew = useCallback(() => {
-    if (isSoftLocked) {
-      showToast(
-        licenseAccess.lockReason || 'Plan expired. Renew anytime — old reports remain safe.',
-        'error'
-      );
-      if (commercialState.currentUser) setUpgradeOpen(true);
-      else setAuthOpen(true);
-      return;
-    }
     upsertReportRecord('completed');
     resetDraftForNextPatient('Report archived. Ready for next patient.');
-  }, [
-    isSoftLocked,
-    licenseAccess.lockReason,
-    commercialState.currentUser,
-    upsertReportRecord,
-    resetDraftForNextPatient,
-    showToast,
-  ]);
+  }, [upsertReportRecord, resetDraftForNextPatient]);
 
   const handlePrintAndNext = useCallback(() => {
+    if (isPrintAuthRequired) {
+      showToast('Please sign in (or start your 30-day free trial) to print reports.', 'error');
+      setAuthOpen(true);
+      return;
+    }
     if (isSoftLocked) {
       showToast(
         licenseAccess.lockReason || 'Plan expired or awaiting verification.',
@@ -672,7 +670,15 @@ export default function App() {
     window.addEventListener('afterprint', finalizeReset, { once: true });
     window.print();
     window.setTimeout(finalizeReset, 200);
-  }, [upsertReportRecord, resetDraftForNextPatient]);
+  }, [
+    isPrintAuthRequired,
+    isSoftLocked,
+    licenseAccess.lockReason,
+    commercialState.currentUser,
+    showToast,
+    upsertReportRecord,
+    resetDraftForNextPatient,
+  ]);
 
   // Global keyboard shortcuts: Ctrl/Cmd+P (Print), Ctrl/Cmd+K or Alt+Q (Smart Search), Alt+N (Save & New)
   useEffect(() => {

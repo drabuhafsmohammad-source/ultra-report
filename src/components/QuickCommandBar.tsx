@@ -888,39 +888,6 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
             </button>
           </form>
 
-          {/* Always-Visible 1-Click Quick Cases & Clinical Combos Strip */}
-          {macros.length > 0 && (
-            <div
-              className="mt-1.5 flex items-center gap-1 overflow-x-auto pt-1 border-t border-slate-100 pb-0.5 clinical-scroll"
-              aria-label={`1-Click Quick Cases for ${template.shortTitle}`}
-            >
-              <span className="shrink-0 inline-flex items-center gap-1 pr-1 text-[10.5px] font-bold text-teal-800">
-                <Zap className="h-3 w-3 text-teal-600" aria-hidden="true" />
-                1-Click:
-              </span>
-              {macros.map((macro) => {
-                const active = activeMacroId === macro.id;
-                return (
-                  <button
-                    key={macro.id}
-                    type="button"
-                    onClick={() => onApplyMacro(macro)}
-                    title={macro.description}
-                    className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-xs'
-                        : macro.id.endsWith('_normal')
-                          ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80 hover:bg-emerald-100'
-                          : 'bg-slate-100/90 text-slate-700 ring-1 ring-slate-200/70 hover:bg-teal-50 hover:text-teal-900 hover:ring-teal-300'
-                    }`}
-                  >
-                    {macro.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           {/* Inline Feedback Notice */}
           {statusNotice && (
             <div

@@ -17,6 +17,7 @@ import {
   Crown,
   ShieldCheck,
   Users,
+  MoreVertical,
 } from 'lucide-react';
 import type { AccountRole } from '../types/commercial';
 import type {
@@ -106,12 +107,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [doctorMenuOpen, setDoctorMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const templateMenuRef = useRef<HTMLDivElement>(null);
   const doctorMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!templateMenuOpen && !doctorMenuOpen) return;
+    if (!templateMenuOpen && !doctorMenuOpen && !moreMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (
         templateMenuOpen &&
@@ -127,11 +130,19 @@ export const TopBar: React.FC<TopBarProps> = ({
       ) {
         setDoctorMenuOpen(false);
       }
+      if (
+        moreMenuOpen &&
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(e.target as Node)
+      ) {
+        setMoreMenuOpen(false);
+      }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setTemplateMenuOpen(false);
         setDoctorMenuOpen(false);
+        setMoreMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -140,7 +151,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [templateMenuOpen, doctorMenuOpen]);
+  }, [templateMenuOpen, doctorMenuOpen, moreMenuOpen]);
 
   const groupedTemplates = useMemo(() => {
     const order = ['Abdomen & Pelvis', 'Obstetrics', 'Small Parts & Superficial', 'Custom'];
@@ -298,8 +309,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </div>
 
-          {/* Right Zone: Frosted Doctor Chip (Diagnostic Center Mode only) + Frosted Glass Actions + Vivid CTAs */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Right Zone: Print + Print & Next + Clean 3-Dot More Menu */}
+          <div className="flex items-center gap-1.5 shrink-0">
             {!isOnline && (
               <span
                 className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-amber-400/20 px-2 py-1 text-xs font-semibold text-amber-200 ring-1 ring-amber-300/30 whitespace-nowrap"
@@ -308,199 +319,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden xl:inline">Offline</span>
               </span>
-            )}
-
-            {/* Compact Sonologist Avatar Switcher — ONLY in Diagnostic Center Mode */}
-            {isDiagnosticCenter && (
-              <div ref={doctorMenuRef} className="relative hidden md:block">
-                <button
-                  type="button"
-                  aria-haspopup="menu"
-                  aria-expanded={doctorMenuOpen}
-                  aria-label={`Active Sonologist: ${activeDoctor.name}`}
-                  title={`Reporting as ${activeDoctor.name} — click to switch`}
-                  onClick={() => setDoctorMenuOpen((v) => !v)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-1.5 xl:pr-2.5 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span className="flex h-5 w-5 items-center justify-center rounded-md bg-gradient-to-br from-cyan-400 to-teal-400 text-[10px] font-bold text-slate-950 shrink-0">
-                    {getInitials(activeDoctor.name)}
-                  </span>
-                  <span className="hidden xl:inline max-w-[116px] truncate">
-                    {getShortDoctorName(activeDoctor.name)}
-                  </span>
-                </button>
-
-                {doctorMenuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Switch Reporting Sonologist"
-                    className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl bg-white p-1.5 text-slate-900 shadow-2xl ring-1 ring-slate-900/15"
-                  >
-                    <div className="px-2.5 py-1 text-[11px] font-semibold text-slate-400">
-                      Reporting Sonologist
-                    </div>
-                    <div className="space-y-0.5">
-                      {settings.doctors.map((doc) => {
-                        const selected = doc.id === activeDoctor.id;
-                        return (
-                          <button
-                            key={doc.id}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={selected}
-                            onClick={() => {
-                              onChangeDoctorId(doc.id);
-                              setDoctorMenuOpen(false);
-                            }}
-                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                              selected
-                                ? 'bg-teal-50 text-teal-900'
-                                : 'text-slate-700 hover:bg-slate-100/80'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold truncate">{doc.name}</div>
-                              <div className="text-[11px] text-slate-500 truncate">{doc.degrees}</div>
-                            </div>
-                            {selected && <Check className="h-3.5 w-3.5 shrink-0 text-teal-700" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="mt-1 border-t border-slate-100 pt-1">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setDoctorMenuOpen(false);
-                          onOpenSettings();
-                        }}
-                        className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-                      >
-                        <Settings className="h-3.5 w-3.5" />
-                        Manage Profiles in Settings
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenAiAssist}
-              disabled={!isOnline}
-              aria-label="AI Assist"
-              title={isOnline ? 'AI Quick Fill & Polish' : 'AI Assist is unavailable while offline'}
-              className="hidden md:inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-2 text-xs font-semibold text-white ring-1 ring-white/20 hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-              <span className="hidden 2xl:inline">AI Assist</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSaveDraft}
-              aria-label="Save Draft"
-              title="Save Draft"
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-2 xl:px-2.5 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Save className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true" />
-              <span className="hidden xl:inline">Draft</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSaveAndNew}
-              aria-label="Save & New"
-              title="Save & New Patient (Alt+N)"
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-2 xl:px-2.5 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <FilePlus2 className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
-              <span className="hidden xl:inline">Save &amp; New</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenHistory}
-              aria-label={`History and Drafts (${historyCount + draftsCount})`}
-              title="Report History & Drafts"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-2 lg:px-2.5 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <History className="h-3.5 w-3.5 text-sky-200" aria-hidden="true" />
-              <span className="hidden lg:inline">History</span>
-              <span className="text-cyan-200 font-semibold tabular-nums">{historyCount + draftsCount}</span>
-            </button>
-
-            {accountRole === 'centre_admin' && onOpenCentreAdmin && (
-              <button
-                type="button"
-                onClick={onOpenCentreAdmin}
-                aria-label="Centre Staff Manager"
-                title="Manage Diagnostic Centre Staff & Seats"
-                className="hidden md:inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-500/25 px-2 text-xs font-semibold text-indigo-100 ring-1 ring-indigo-300/35 hover:bg-indigo-500/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden xl:inline">Staff</span>
-              </button>
-            )}
-
-            {accountRole === 'super_admin' && onOpenSuperAdmin && (
-              <button
-                type="button"
-                onClick={onOpenSuperAdmin}
-                aria-label="Super Admin Console"
-                title="Open Super Admin Panel"
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-400/25 px-2 text-xs font-bold text-amber-200 ring-1 ring-amber-300/40 hover:bg-amber-400/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden xl:inline">Admin</span>
-              </button>
-            )}
-
-            {onOpenAccount && (
-              <button
-                type="button"
-                onClick={onOpenAccount}
-                aria-label="Account and Plan"
-                title="Ultra Report Account, Trial & Plan"
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-white/15 px-2 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
-                <span className="hidden xl:inline max-w-[115px] truncate">{accountLabel || 'Account'}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              aria-label="Settings"
-              title="Center, Doctor, AI Key & Print Settings"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-2 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Settings className="h-3.5 w-3.5 text-cyan-100" aria-hidden="true" />
-            </button>
-
-            {!isInstalled && isInstallable && (
-              <button
-                type="button"
-                onClick={install}
-                className="hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg bg-cyan-400/20 px-2.5 text-xs font-semibold text-cyan-100 ring-1 ring-cyan-300/35 hover:bg-cyan-400/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Install
-              </button>
-            )}
-
-            {!isInstalled && !isInstallable && isIOS && (
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(true)}
-                className="hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 text-xs font-medium text-white ring-1 ring-white/20 hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Install
-              </button>
             )}
 
             <button
@@ -525,6 +343,224 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span className="sm:hidden">Next</span>
               <ArrowRight className="h-3 w-3 text-slate-900" aria-hidden="true" />
             </button>
+
+            {/* 3-Dot More Menu */}
+            <div ref={moreMenuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={moreMenuOpen}
+                aria-label="More options"
+                data-testid="topbar-more-menu-btn"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-white ring-1 transition-colors cursor-pointer ${
+                  moreMenuOpen
+                    ? 'bg-white/25 ring-cyan-300/70'
+                    : 'bg-white/15 ring-white/20 hover:bg-white/25'
+                }`}
+              >
+                <MoreVertical className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="More actions"
+                  className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl bg-white text-slate-900 shadow-2xl ring-1 ring-slate-900/15"
+                >
+                  <div className="h-[3px] w-full bg-gradient-to-r from-teal-500 via-cyan-500 to-indigo-500" />
+
+                  <div className="p-1.5 space-y-0.5 text-xs">
+                    {isDiagnosticCenter && (
+                      <div className="mb-1 border-b border-slate-100 pb-1.5">
+                        <div className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">
+                          Reporting Sonologist
+                        </div>
+                        {settings.doctors.map((doc) => {
+                          const selected = doc.id === activeDoctor.id;
+                          return (
+                            <button
+                              key={doc.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={selected}
+                              onClick={() => {
+                                onChangeDoctorId(doc.id);
+                                setMoreMenuOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                                selected ? 'bg-teal-50 text-teal-900 font-semibold' : 'text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-teal-100 text-[10px] font-bold text-teal-800">
+                                  {getInitials(doc.name)}
+                                </span>
+                                <span className="truncate">{getShortDoctorName(doc.name)}</span>
+                              </span>
+                              {selected && <Check className="h-3.5 w-3.5 shrink-0 text-teal-700" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onOpenHistory();
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <History className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                        History &amp; Waiting Queue
+                      </span>
+                      <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 tabular-nums">
+                        {historyCount + draftsCount}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onSaveDraft();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <Save className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+                      Save Draft
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onSaveAndNew();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <FilePlus2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                      Save &amp; New Patient (Alt+N)
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!isOnline}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onOpenAiAssist();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                      AI Assist
+                    </button>
+
+                    <div className="my-1 border-t border-slate-100" />
+
+                    {accountRole === 'centre_admin' && onOpenCentreAdmin && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onOpenCentreAdmin();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-semibold text-indigo-800 hover:bg-indigo-50 cursor-pointer"
+                      >
+                        <Users className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                        Centre Staff Manager
+                      </button>
+                    )}
+
+                    {accountRole === 'super_admin' && onOpenSuperAdmin && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onOpenSuperAdmin();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-bold text-amber-800 hover:bg-amber-50 cursor-pointer"
+                      >
+                        <Crown className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                        Super Admin Console
+                      </button>
+                    )}
+
+                    {onOpenAccount && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onOpenAccount();
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                          Account &amp; Plan
+                        </span>
+                        <span className="max-w-[95px] truncate text-[10.5px] font-semibold text-teal-700">
+                          {accountLabel || 'Login / Trial'}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onOpenSettings();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
+                      Settings
+                    </button>
+
+                    {!isInstalled && isInstallable && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          void install();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+                        Install App
+                      </button>
+                    )}
+
+                    {!isInstalled && !isInstallable && isIOS && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setShowIOSGuide(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+                        Install App (iOS)
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
