@@ -123,10 +123,10 @@ test('1st Trimester CRL and MSD auto-guideline calculate accurate GA and EDD', (
     '2026-05-01',
     true
   );
-  assert.equal(msdRes.selectedMethodLabel, 'Auto Guideline (MSD)');
+  assert.equal(msdRes.selectedMethodLabel, 'Auto Guideline (MSD/GSD)');
   assert.equal(msdRes.finalGaDays, 44);
   assert.equal(msdRes.finalGaFormatted, '6 wks 2 days');
-  assert.equal(msdRes.parameterRows[0].label, 'MSD');
+  assert.equal(msdRes.parameterRows[0].label, 'MSD/GSD');
 });
 
 test('2nd/3rd Trimester Hadlock composite, EFW in gm & kg, Only BPD, Only FL, LMP, and Manual EDD modes work', () => {
@@ -208,7 +208,7 @@ test('1st trimester supports Only GS / MSD and Only CRL EDD modes and biometryUn
     '2026-05-01',
     true
   );
-  assert.equal(msdMode.selectedMethodLabel, 'Only GS / MSD');
+  assert.equal(msdMode.selectedMethodLabel, 'Only MSD/GSD');
   assert.equal(msdMode.finalGaDays, msdMmToGaDays(14));
 
   const crlMode = calculatePregnancyBiometry(

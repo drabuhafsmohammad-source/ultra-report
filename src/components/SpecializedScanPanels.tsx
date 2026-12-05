@@ -45,7 +45,7 @@ interface SpecializedScanPanelsProps {
 
 const EARLY_EDD_MODES: Array<{ value: EddMode; label: string }> = [
   { value: 'auto', label: 'Auto Guideline' },
-  { value: 'msd', label: 'Only GS / MSD' },
+  { value: 'msd', label: 'Only MSD/GSD' },
   { value: 'crl', label: 'Only CRL' },
   { value: 'lmp', label: 'LMP Based' },
   { value: 'manual', label: 'Manual Override' },
@@ -612,7 +612,7 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
 
             <div>
               <label htmlFor="preg-gsd" className="block text-xs font-medium text-slate-600 mb-1">
-                MSD ({bioUnit})
+                MSD/GSD ({bioUnit})
               </label>
               <input
                 id="preg-gsd"

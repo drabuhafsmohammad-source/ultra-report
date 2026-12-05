@@ -581,6 +581,37 @@ export const QUICK_MACROS_BY_TEMPLATE: Record<string, QuickMacro[]> = {
       adviceList: ['Obstetrician review is advised.', 'Follow-up scan after 4–6 weeks.'],
     },
   ],
+  tvs_pelvis: [
+    {
+      id: 'tvs_normal',
+      label: 'All Normal TVS Pelvis',
+      description: 'Normal transvaginal pelvic scan (empty bladder)',
+      requiredSex: 'Female',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'tvs_pcos',
+      label: 'Bilateral PCOS (TVS)',
+      description: 'Bilateral polycystic ovarian morphology on TVS',
+      requiredSex: 'Female',
+      organs: {
+        la_right_ovary: [{ presetId: 'la_ro_pco', values: {} }],
+        la_left_ovary: [{ presetId: 'la_lo_pco', values: {} }],
+      },
+      adviceList: ['Gynecological and hormonal correlation is advised.'],
+    },
+    {
+      id: 'tvs_adenomyosis',
+      label: 'Adenomyosis (TVS)',
+      description: 'Bulky heterogeneous uterus suggestive of adenomyosis',
+      requiredSex: 'Female',
+      organs: {
+        la_uterus: [{ presetId: 'la_adenomyosis', values: {} }],
+      },
+      adviceList: ['Gynecological review is advised.'],
+    },
+  ],
   whole_abdomen_early_pregnancy: [
     {
       id: 'waep_normal',

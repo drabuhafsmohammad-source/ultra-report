@@ -12,10 +12,12 @@ function pickOrgan(
 export function buildExtraHighDemandTemplates(base: ScanTemplate[]): {
   hbsTemplate: ScanTemplate;
   follicularTemplate: ScanTemplate;
+  tvsPelvisTemplate: ScanTemplate;
   obsDopplerBppTemplate: ScanTemplate;
   chestPleuraTemplate: ScanTemplate;
 } {
   const wa = base.find((t) => t.id === 'whole_abdomen')!;
+  const la = base.find((t) => t.id === 'lower_abdomen')!;
   const pp = base.find((t) => t.id === 'pregnancy_profile')!;
 
   const hbsTemplate: ScanTemplate = {
@@ -526,9 +528,46 @@ export function buildExtraHighDemandTemplates(base: ScanTemplate[]): {
     ],
   };
 
+  const tvsPelvisTemplate: ScanTemplate = {
+    id: 'tvs_pelvis',
+    name: 'USG of Pelvis (TVS — Transvaginal)',
+    shortTitle: 'TVS Pelvis',
+    category: 'Pelvic',
+    kind: 'general',
+    normalImpression: 'Normal transvaginal pelvic sonographic study.',
+    organs: [
+      pickOrgan(la, 'la_uterus', {
+        label: 'Uterus & Endometrium (TVS)',
+        normalClassic:
+          'Transvaginal scan performed with empty urinary bladder using high-frequency endovaginal probe. Uterus is {{sizeClause}}, anteverted with homogeneous myometrium and regular central endometrial stripe. No focal myometrial mass.',
+        normalCompact:
+          'TVS (empty bladder): Uterus {{sizeClause}}; anteverted; homogeneous myometrium; regular central endometrial stripe.',
+      }),
+      pickOrgan(la, 'la_right_ovary', {
+        label: 'Right Ovary & Adnexa (TVS)',
+        normalClassic:
+          'Right ovary is {{sizeClause}} with normal baseline antral follicles. No adnexal cyst or mass seen.',
+        normalCompact: 'Right ovary {{sizeClause}}; normal baseline follicles; no cyst/mass.',
+      }),
+      pickOrgan(la, 'la_left_ovary', {
+        label: 'Left Ovary & Adnexa (TVS)',
+        normalClassic:
+          'Left ovary is {{sizeClause}} with normal baseline antral follicles. No adnexal cyst or mass seen.',
+        normalCompact: 'Left ovary {{sizeClause}}; normal baseline follicles; no cyst/mass.',
+      }),
+      pickOrgan(la, 'la_pod_rif', {
+        label: 'Pouch of Douglas (POD) & Cervix',
+        normalClassic:
+          'Pouch of Douglas is clear with no free fluid. Cervical canal and internal os appear unremarkable.',
+        normalCompact: 'POD clear (no free fluid); cervix unremarkable.',
+      }),
+    ],
+  };
+
   return {
     hbsTemplate,
     follicularTemplate,
+    tvsPelvisTemplate,
     obsDopplerBppTemplate,
     chestPleuraTemplate,
   };

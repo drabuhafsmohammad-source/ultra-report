@@ -24,6 +24,7 @@ const TEMPLATE_ALIASES: Record<string, string[]> = {
   kub_pvr: ['kub', 'pvr', 'kub with pvr', 'kub pvr', 'urinary tract', 'kidneys bladder prostate'],
   lower_abdomen: ['lower abdomen', 'pelvis', 'pelvic', 'la', 'gynae', 'gynecology'],
   follicular_monitoring: ['follicular', 'folliculometry', 'ovulation', 'tvs follicular', 'infertility', 'et follicle'],
+  tvs_pelvis: ['tvs', 'transvaginal', 'tvs pelvis', 'endovaginal', 'afc', 'gynae tvs', 'pelvic tvs'],
   early_pregnancy: ['early pregnancy', '1st trimester', 'first trimester', 'dating', 'dating scan', 'obs', 'pregnancy'],
   abortion_loss: ['abortion', 'miscarriage', 'rpoc', 'pregnancy loss', 'blighted ovum', 'missed abortion'],
   pregnancy_profile: ['pregnancy profile', 'pregnancy', 'obs', 'obstetric', '2nd trimester', '3rd trimester', 'twin', 'anomaly', 'fetal'],

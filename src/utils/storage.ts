@@ -163,6 +163,7 @@ export function createFreshDraft(
     templateId === 'early_pregnancy' ||
     templateId === 'abortion_loss' ||
     templateId === 'follicular_monitoring' ||
+    templateId === 'tvs_pelvis' ||
     templateId === 'obs_doppler_bpp' ||
     templateId === 'pregnancy_profile' ||
     templateId === 'whole_abdomen_early_pregnancy' ||

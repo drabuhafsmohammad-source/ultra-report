@@ -234,7 +234,7 @@ export function getSruViabilityWarning(params: {
   if (params.presetId === 'ab_blighted' || params.presetId === 'ep_blighted') {
     const msd = parseFloat(params.msdMm || '');
     if (!Number.isNaN(msd) && msd > 0 && msd * scale < 25) {
-      return `SRU Guideline Alert: MSD ${(msd * scale).toFixed(1)} mm is < 25 mm. Empty sac < 25 mm is not diagnostic of blighted ovum — consider repeat scan in 7–14 days.`;
+      return `SRU Guideline Alert: MSD/GSD ${(msd * scale).toFixed(1)} mm is < 25 mm. Empty sac < 25 mm is not diagnostic of blighted ovum — consider repeat scan in 7–14 days.`;
     }
   }
   return null;
@@ -428,7 +428,7 @@ export function calculatePregnancyBiometry(
   const parameterRows: ParameterGa[] = [];
   if (msdGaDays !== null) {
     parameterRows.push({
-      label: 'MSD',
+      label: 'MSD/GSD',
       valueDisplay: `${msdRaw} ${bioUnit}`,
       gaDays: msdGaDays,
       gaFormatted: formatGaDays(msdGaDays),
@@ -509,7 +509,7 @@ export function calculatePregnancyBiometry(
     finalGaDays = lmpGaDays;
     finalEddIso = lmpEddIso;
   } else if (data.eddMode === 'msd') {
-    selectedMethodLabel = 'Only GS / MSD';
+    selectedMethodLabel = 'Only MSD/GSD';
     finalGaDays = msdGaDays;
     finalEddIso = eddFromGa(msdGaDays);
   } else if (data.eddMode === 'crl') {
@@ -532,7 +532,7 @@ export function calculatePregnancyBiometry(
         finalGaDays = crlGaDays;
         finalEddIso = eddFromGa(crlGaDays);
       } else if (msdGaDays !== null) {
-        selectedMethodLabel = 'Auto Guideline (MSD)';
+        selectedMethodLabel = 'Auto Guideline (MSD/GSD)';
         finalGaDays = msdGaDays;
         finalEddIso = eddFromGa(msdGaDays);
       } else if (lmpGaDays !== null) {

@@ -124,7 +124,7 @@ function stripEmptyMeasurementPhrases(
     out = out
       .replace(
         new RegExp(
-          `\\s*\\(\\s*(?:span|caliber|MSD|CRL|EFW|defect|largest(?:\\s+measuring)?|measuring(?:\\s+up\\s+to)?|approx\\.(?:\\s+volume)?)?\\s*:\\s*${tok}${unitRe}\\s*\\)`,
+          `\\s*\\(\\s*(?:span|caliber|MSD\\/GSD|MSD|CRL|EFW|defect|largest(?:\\s+measuring)?|measuring(?:\\s+up\\s+to)?|approx\\.(?:\\s+volume)?)?\\s*:\\s*${tok}${unitRe}\\s*\\)`,
           'gi'
         ),
         ''
@@ -420,8 +420,8 @@ const LEGACY_EP_ABORTION_PRESETS: Record<string, AbnormalPreset> = {
     label: 'Blighted Ovum (Anembryonic)',
     rsnaKey: 'Gestational Sac',
     suppressLiveSummary: true,
-    fields: [{ key: 'size', label: 'MSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' }],
-    findingTemplate: 'A single empty intrauterine gestational sac (MSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
+    fields: [{ key: 'size', label: 'MSD/GSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' }],
+    findingTemplate: 'A single empty intrauterine gestational sac (MSD/GSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
     impressionTemplate: 'Anembryonic pregnancy (Blighted ovum).',
   },
   ep_rpoc: {
@@ -913,8 +913,8 @@ export function renderOrganEntry(
           const msdRaw = parseFloat(pregnancy.gsdMm);
           const msdGa = msdMmToGaDays(msdRaw * bioScale);
           if (msdGa !== null) {
-            baseClassic = `Gravid uterus with normal myometrium showing a single regular intrauterine gestational sac (MSD: ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}) with well-formed decidual reaction. No subchorionic hemorrhage.`;
-            baseCompact = `Gravid uterus; single regular G-sac (MSD ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}); no SCH.`;
+            baseClassic = `Gravid uterus with normal myometrium showing a single regular intrauterine gestational sac (MSD/GSD: ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}) with well-formed decidual reaction. No subchorionic hemorrhage.`;
+            baseCompact = `Gravid uterus; single regular G-sac (MSD/GSD ${msdRaw} ${bioUnit}, ~${formatGaDays(msdGa)}); no SCH.`;
           }
         }
       } else if (organ.id === 'ep_embryo') {

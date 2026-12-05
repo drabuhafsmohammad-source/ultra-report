@@ -353,6 +353,7 @@ export default function App() {
     activeTemplate.kind === 'early_pregnancy' ||
     activeTemplate.id === 'abortion_loss' ||
     activeTemplate.id === 'follicular_monitoring' ||
+    activeTemplate.id === 'tvs_pelvis' ||
     activeTemplate.id === 'obs_doppler_bpp' ||
     activeTemplate.kind === 'pregnancy_profile' ||
     activeTemplate.kind === 'whole_abdomen_early_pregnancy' ||
@@ -640,14 +641,50 @@ export default function App() {
   ]);
 
   const handleSaveDraft = () => {
+    if (isPrintAuthRequired) {
+      showToast('Please sign in (or start your 30-day free trial) to save reports.', 'error');
+      setAuthOpen(true);
+      return;
+    }
+    if (isSoftLocked) {
+      showToast(
+        licenseAccess.lockReason || 'Plan expired or awaiting verification. Please upgrade or sign in.',
+        'error'
+      );
+      if (commercialState.currentUser) setUpgradeOpen(true);
+      else setAuthOpen(true);
+      return;
+    }
     upsertReportRecord('draft');
     showToast('Draft saved to local archive.');
   };
 
   const handleSaveAndNew = useCallback(() => {
+    if (isPrintAuthRequired) {
+      showToast('Please sign in (or start your 30-day free trial) to save reports.', 'error');
+      setAuthOpen(true);
+      return;
+    }
+    if (isSoftLocked) {
+      showToast(
+        licenseAccess.lockReason || 'Plan expired or awaiting verification. Please upgrade or sign in.',
+        'error'
+      );
+      if (commercialState.currentUser) setUpgradeOpen(true);
+      else setAuthOpen(true);
+      return;
+    }
     upsertReportRecord('completed');
     resetDraftForNextPatient('Report archived. Ready for next patient.');
-  }, [upsertReportRecord, resetDraftForNextPatient]);
+  }, [
+    isPrintAuthRequired,
+    isSoftLocked,
+    licenseAccess.lockReason,
+    commercialState.currentUser,
+    showToast,
+    upsertReportRecord,
+    resetDraftForNextPatient,
+  ]);
 
   const handlePrintAndNext = useCallback(() => {
     if (isPrintAuthRequired) {
@@ -728,6 +765,7 @@ export default function App() {
       templateId === 'early_pregnancy' ||
       templateId === 'abortion_loss' ||
       templateId === 'follicular_monitoring' ||
+      templateId === 'tvs_pelvis' ||
       templateId === 'obs_doppler_bpp' ||
       templateId === 'pregnancy_profile' ||
       templateId === 'whole_abdomen_early_pregnancy' ||
@@ -1301,6 +1339,7 @@ export default function App() {
                 targetTpl.kind === 'pregnancy_profile' ||
                 targetTpl.id === 'obs_doppler_bpp' ||
                 targetTpl.id === 'follicular_monitoring' ||
+                targetTpl.id === 'tvs_pelvis' ||
                 targetTpl.kind === 'whole_abdomen_early_pregnancy' ||
                 targetTpl.kind === 'whole_abdomen_pregnancy' ||
                 targetTpl.kind === 'postpartum' ||

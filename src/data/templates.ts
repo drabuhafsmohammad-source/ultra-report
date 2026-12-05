@@ -2119,7 +2119,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
       {
         id: 'ep_gsac',
         label: 'Uterus & Gestational Sac',
-        sizePlaceholder: 'MSD mm',
+        sizePlaceholder: 'MSD/GSD mm',
         sizeUnitHint: 'mm',
         normalClassic:
           'Gravid uterus with normal myometrium showing a single regular intrauterine gestational sac with well-formed decidual reaction. No subchorionic hemorrhage.',
@@ -2226,10 +2226,10 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             rsnaKey: 'Gestational Sacs',
             keywords: ['vanishing twin', 'empty second sac', 'dichorionic'],
             fields: [
-              { key: 'size', label: '2nd Sac MSD', placeholder: '11', unit: 'mm', type: 'text', defaultValue: '' },
+              { key: 'size', label: '2nd Sac MSD/GSD', placeholder: '11', unit: 'mm', type: 'text', defaultValue: '' },
             ],
             findingTemplate:
-              'Alongside the primary live intrauterine gestational sac, a second smaller involuting empty sac (MSD: {size} mm) without embryonic pole is noted, suggestive of vanishing twin.',
+              'Alongside the primary live intrauterine gestational sac, a second smaller involuting empty sac (MSD/GSD: {size} mm) without embryonic pole is noted, suggestive of vanishing twin.',
             impressionTemplate: 'Co-existing involuting empty second sac (vanishing twin).',
           },
           {
@@ -2428,10 +2428,10 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             exclusiveGroup: 'ab_type',
             keywords: ['empty sac', 'anembryonic', 'no fetal pole'],
             fields: [
-              { key: 'size', label: 'MSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' },
+              { key: 'size', label: 'MSD/GSD', placeholder: '26', unit: 'mm', type: 'text', defaultValue: '' },
             ],
             findingTemplate:
-              'A single empty intrauterine gestational sac (MSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
+              'A single empty intrauterine gestational sac (MSD/GSD: {size} mm) is seen without any definite yolk sac or fetal pole.',
             impressionTemplate: 'Anembryonic pregnancy (Blighted ovum).',
           },
           {
@@ -4340,6 +4340,7 @@ const wholeAbdomenPregnancyTemplate = createWholeAbdomenPregnancyTemplate(BASE_S
 const {
   hbsTemplate,
   follicularTemplate,
+  tvsPelvisTemplate,
   obsDopplerBppTemplate,
   chestPleuraTemplate,
 } = buildExtraHighDemandTemplates(BASE_SCAN_TEMPLATES);
@@ -4353,6 +4354,7 @@ export const INITIAL_SCAN_TEMPLATES: ScanTemplate[] = [
   hbsTemplate,
   ...BASE_SCAN_TEMPLATES.slice(waIdx + 1, laIdx + 1),
   follicularTemplate,
+  tvsPelvisTemplate,
   ...BASE_SCAN_TEMPLATES.slice(laIdx + 1, ppIdx + 1),
   obsDopplerBppTemplate,
   wholeAbdomenEarlyPregnancyTemplate,
