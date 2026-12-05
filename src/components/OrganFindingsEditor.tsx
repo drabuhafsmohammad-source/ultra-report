@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Baby,
   BookmarkPlus,
   Check,
@@ -32,6 +33,10 @@ import type {
   OrganDefinition,
   OrganState,
 } from '../types/usg';
+import {
+  evaluateOrganMeasurement,
+  type OrganMeasurementSuggestion,
+} from '../utils/organMeasurementAdvisor';
 import {
   getMergedPresetsForOrgan,
   mergePresetWithConflicts,
@@ -797,6 +802,91 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Clinical Guideline Measurement Suggestion (0ms Auto-Alert when measurement exceeds/falls outside normal range) */}
+              {!isExcluded && !isAbnormal && (() => {
+                const suggestion: OrganMeasurementSuggestion | null = evaluateOrganMeasurement({
+                  organId: organ.id,
+                  measurement: state.measurement,
+                  rightMeasurement: state.rightMeasurement,
+                  leftMeasurement: state.leftMeasurement,
+                  availablePresetIds: new Set(mergedPresets.map((p) => p.id)),
+                });
+                if (!suggestion) return null;
+                const isInfo = suggestion.severity === 'info';
+                return (
+                  <div
+                    role="status"
+                    data-testid={`guideline-suggestion-${organ.id}`}
+                    className={`mt-2 ml-8 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      isInfo
+                        ? 'border-teal-200 bg-teal-50/80 text-teal-950'
+                        : 'border-amber-300/90 bg-amber-50/90 text-amber-950'
+                    }`}
+                  >
+                    <div className="flex items-start gap-1.5 min-w-0">
+                      <AlertTriangle
+                        className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${
+                          isInfo ? 'text-teal-700' : 'text-amber-600'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-semibold leading-tight">{suggestion.title}</div>
+                        <div className="text-[11px] opacity-80 leading-snug">
+                          {suggestion.guidelineNote}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (suggestion.presetId) {
+                          const targetPreset = mergedPresets.find((p) => p.id === suggestion.presetId);
+                          if (targetPreset) {
+                            const defaults: Record<string, string> = {};
+                            for (const f of targetPreset.fields ?? []) {
+                              defaults[f.key] = f.defaultValue ?? '';
+                            }
+                            const mergedVals = { ...defaults, ...(suggestion.presetValues ?? {}) };
+                            onUpdateOrgan(organ.id, (prev) => ({
+                              ...prev,
+                              status: 'abnormal',
+                              selectedPresets: [
+                                ...prev.selectedPresets.filter((sp) => sp.presetId !== targetPreset.id),
+                                { presetId: targetPreset.id, values: mergedVals },
+                              ],
+                            }));
+                            return;
+                          }
+                        }
+                        if (suggestion.customFinding) {
+                          onUpdateOrgan(organ.id, (prev) => ({
+                            ...prev,
+                            status: 'abnormal',
+                            customFinding: prev.customFinding.trim()
+                              ? `${prev.customFinding.trim()} ${suggestion.customFinding}`
+                              : suggestion.customFinding!,
+                            customImpression:
+                              suggestion.customImpression && !prev.customImpression.trim()
+                                ? suggestion.customImpression
+                                : prev.customImpression,
+                          }));
+                          setExpandedCustomIds((prev) => ({ ...prev, [organ.id]: true }));
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isInfo
+                          ? 'bg-teal-700 hover:bg-teal-800'
+                          : 'bg-amber-600 hover:bg-amber-700'
+                      }`}
+                    >
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      {suggestion.actionLabel}
+                    </button>
+                  </div>
+                );
+              })()}
 
               {/* 1-Click Direct Preset Shortcuts when Normal (Zero-Toggle Speed Workflow) */}
               {!isExcluded && !isAbnormal && quickPresets.length > 0 && (
