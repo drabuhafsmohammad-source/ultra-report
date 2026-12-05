@@ -306,7 +306,7 @@ export async function hydrateCommercialSessionAction(
     };
 
   if (resolvedUser.role === 'super_admin' || isSuperAdminEmail) {
-    const adminCollections = await fetchSuperAdminCollectionsFromFirestore();
+    const adminCollections = await fetchSuperAdminCollectionsFromFirestore({ pageSize: 50 });
     return {
       nextState: {
         ...state,
@@ -345,6 +345,31 @@ export async function hydrateCommercialSessionAction(
       pricing,
     },
   };
+}
+
+export async function loadMoreSuperAdminRecordsAction(
+  state: CommercialStateSnapshot,
+  pageSize: number
+): Promise<{ nextState: CommercialStateSnapshot; error?: string }> {
+  if (state.mode !== 'firebase') {
+    return { nextState: state };
+  }
+  try {
+    const adminCollections = await fetchSuperAdminCollectionsFromFirestore({ pageSize });
+    return {
+      nextState: {
+        ...state,
+        users: adminCollections.users,
+        centres: adminCollections.centres,
+        paymentRequests: adminCollections.paymentRequests,
+        activationCodes: adminCollections.activationCodes,
+        trialDevices: adminCollections.trialDevices,
+        pricing: adminCollections.pricing ?? state.pricing,
+      },
+    };
+  } catch (err) {
+    return { nextState: state, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export async function loginDoctorGoogleAction(

@@ -24,7 +24,11 @@ service cloud.firestore {
         request.auth.uid == userId &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.role in ['personal', 'centre_admin'] &&
-        request.resource.data.status == 'trial';
+        request.resource.data.status == 'trial' &&
+        request.resource.data.maxDevices is int &&
+        request.resource.data.maxDevices <= 10 &&
+        request.resource.data.registeredDeviceHashes is list &&
+        request.resource.data.registeredDeviceHashes.size() <= 1;
       allow update, delete: if isSuperAdmin();
     }
 
@@ -39,7 +43,8 @@ service cloud.firestore {
     }
 
     match /trialDevices/{deviceHash} {
-      allow read: if isSuperAdmin() || isSignedIn();
+      allow get: if isSuperAdmin() || isSignedIn();
+      allow list: if isSuperAdmin();
       allow create: if isSignedIn() &&
         request.resource.data.firstUid == request.auth.uid &&
         !exists(/databases/$(database)/documents/trialDevices/$(deviceHash));

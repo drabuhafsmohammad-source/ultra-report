@@ -13,6 +13,7 @@ import {
 import type { CommercialStateSnapshot, PricingConfig } from '../types/commercial';
 import {
   generateActivationCodeAction,
+  loadMoreSuperAdminRecordsAction,
   reviewPaymentRequestAction,
   saveCommercialState,
   superAdminApproveCentreTrialAction,
@@ -41,6 +42,8 @@ export const SuperAdminModal: React.FC<SuperAdminModalProps> = ({
   const [codeType, setCodeType] = useState<'personal' | 'centre'>('personal');
   const [codeDays, setCodeDays] = useState(365);
   const [codeSeats, setCodeSeats] = useState(2);
+  const [pageSize, setPageSize] = useState(50);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [toast, setToast] = useState('');
 
   if (!isOpen || commercialState.currentUser?.role !== 'super_admin') return null;
@@ -95,6 +98,32 @@ export const SuperAdminModal: React.FC<SuperAdminModalProps> = ({
               {pendingPayments.length + pendingCentres.length}
             </strong>
           </div>
+          {commercialState.mode === 'firebase' && (
+            <div className="flex items-center justify-end gap-1.5">
+              <span className="text-[10px] text-slate-500 font-mono-tabular">Limit: {pageSize}/col</span>
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={async () => {
+                  const nextLimit = pageSize + 50;
+                  setLoadingMore(true);
+                  const res = await loadMoreSuperAdminRecordsAction(commercialState, nextLimit);
+                  setLoadingMore(false);
+                  if (res.error) {
+                    setToast(res.error);
+                  } else {
+                    setPageSize(nextLimit);
+                    onUpdateCommercialState(res.nextState);
+                    setToast(`Loaded up to ${nextLimit} records per collection.`);
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-3 w-3 ${loadingMore ? 'animate-spin' : ''}`} />
+                {loadingMore ? 'Loading...' : 'Load +50'}
+              </button>
+            </div>
+          )}
           <div>
             <span className="text-slate-500">Trial Devices Tracked:</span>{' '}
             <strong className="font-mono-tabular text-slate-900">

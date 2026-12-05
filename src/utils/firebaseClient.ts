@@ -297,7 +297,10 @@ export async function claimTrialDirectInFirestore(params: {
   return { user: adminUser, centre: newCentre };
 }
 
-export async function fetchSuperAdminCollectionsFromFirestore(): Promise<{
+export async function fetchSuperAdminCollectionsFromFirestore(options?: {
+  pageSize?: number;
+  loadAll?: boolean;
+}): Promise<{
   users: CommercialUser[];
   centres: DiagnosticCentre[];
   paymentRequests: PaymentRequestRecord[];
@@ -306,13 +309,17 @@ export async function fetchSuperAdminCollectionsFromFirestore(): Promise<{
   pricing: PricingConfig | null;
 }> {
   const { db } = await getFirebaseServices();
-  const { collection, doc, getDoc, getDocs } = await import('firebase/firestore');
+  const { collection, doc, getDoc, getDocs, limit, query } = await import('firebase/firestore');
+  const pageSize = options?.pageSize ?? 50;
+  const makeQuery = (colName: string) =>
+    options?.loadAll ? collection(db, colName) : query(collection(db, colName), limit(pageSize));
+
   const [usersSnap, centresSnap, paySnap, codesSnap, devSnap, pricingSnap] = await Promise.all([
-    getDocs(collection(db, 'users')),
-    getDocs(collection(db, 'centres')),
-    getDocs(collection(db, 'paymentRequests')),
-    getDocs(collection(db, 'activationCodes')),
-    getDocs(collection(db, 'trialDevices')),
+    getDocs(makeQuery('users')),
+    getDocs(makeQuery('centres')),
+    getDocs(makeQuery('paymentRequests')),
+    getDocs(makeQuery('activationCodes')),
+    getDocs(makeQuery('trialDevices')),
     getDoc(doc(db, 'pricingConfig', 'default')),
   ]);
   return {

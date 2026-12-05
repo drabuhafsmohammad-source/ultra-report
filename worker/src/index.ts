@@ -94,10 +94,26 @@ async function verifyFirebaseIdToken(
     throw new Error('Invalid token issuer');
   }
 
-  const jwkResp = await fetch(
-    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
-  );
-  const jwkBody = (await jwkResp.json()) as { keys: Array<JsonWebKey & { kid?: string }> };
+  const jwkUrl =
+    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+  let jwkBody: { keys: Array<JsonWebKey & { kid?: string }> };
+  const cacheStorage = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
+  const cachedResp = cacheStorage ? await cacheStorage.match(jwkUrl) : undefined;
+  if (cachedResp) {
+    jwkBody = (await cachedResp.json()) as { keys: Array<JsonWebKey & { kid?: string }> };
+  } else {
+    const jwkResp = await fetch(jwkUrl);
+    const rawText = await jwkResp.text();
+    jwkBody = JSON.parse(rawText) as { keys: Array<JsonWebKey & { kid?: string }> };
+    if (cacheStorage && jwkResp.ok) {
+      await cacheStorage.put(
+        jwkUrl,
+        new Response(rawText, {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+        })
+      );
+    }
+  }
   const matched = jwkBody.keys.find((k) => k.kid === header.kid);
   if (!matched) throw new Error('Signing key not found');
 

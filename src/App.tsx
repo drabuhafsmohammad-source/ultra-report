@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilePlus2, Printer, Save, WifiOff } from 'lucide-react';
 import type {
   AppSettings,
@@ -48,15 +48,34 @@ import { SpecializedScanPanels } from './components/SpecializedScanPanels';
 import { OrganFindingsEditor } from './components/OrganFindingsEditor';
 import { ImpressionEditor } from './components/ImpressionEditor';
 import { A4PrintPreview } from './components/A4PrintPreview';
-import { HistoryModal } from './components/HistoryModal';
-import { SettingsModal, type SettingsTab } from './components/SettingsModal';
-import { CreateTemplateModal } from './components/CreateTemplateModal';
-import { AiAssistModal, type AiQuickFillUpdate } from './components/AiAssistModal';
-import { AuthGateModal } from './components/AuthGateModal';
-import { UpgradePlanModal } from './components/UpgradePlanModal';
-import { CentreAdminModal } from './components/CentreAdminModal';
-import { SuperAdminModal } from './components/SuperAdminModal';
+import type { SettingsTab } from './components/SettingsModal';
+import type { AiQuickFillUpdate } from './components/AiAssistModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
+
+const HistoryModal = lazy(() =>
+  import('./components/HistoryModal').then((m) => ({ default: m.HistoryModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const CreateTemplateModal = lazy(() =>
+  import('./components/CreateTemplateModal').then((m) => ({ default: m.CreateTemplateModal }))
+);
+const AiAssistModal = lazy(() =>
+  import('./components/AiAssistModal').then((m) => ({ default: m.AiAssistModal }))
+);
+const AuthGateModal = lazy(() =>
+  import('./components/AuthGateModal').then((m) => ({ default: m.AuthGateModal }))
+);
+const UpgradePlanModal = lazy(() =>
+  import('./components/UpgradePlanModal').then((m) => ({ default: m.UpgradePlanModal }))
+);
+const CentreAdminModal = lazy(() =>
+  import('./components/CentreAdminModal').then((m) => ({ default: m.CentreAdminModal }))
+);
+const SuperAdminModal = lazy(() =>
+  import('./components/SuperAdminModal').then((m) => ({ default: m.SuperAdminModal }))
+);
 import type { QuickMacro } from './data/quickMacros';
 import type { LocalParseResult } from './utils/shorthandParser';
 import type { DiseaseSearchSuggestion } from './utils/smartSearch';
@@ -1955,9 +1974,11 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Modals */}
-      <HistoryModal
-        isOpen={historyOpen}
+      {/* Modals (Code-Split Lazy Chunks) */}
+      <Suspense fallback={null}>
+        {historyOpen && (
+          <HistoryModal
+            isOpen={historyOpen}
         onClose={() => setHistoryOpen(false)}
         reports={reports}
         templates={allTemplates}
@@ -1965,6 +1986,7 @@ export default function App() {
         onLoadReport={handleLoadHistoryReport}
         onDeleteReport={handleDeleteReport}
       />
+        )}
 
       <SettingsModal
         isOpen={settingsOpen}
@@ -2059,12 +2081,15 @@ export default function App() {
         onOpenUpgrade={() => setUpgradeOpen(true)}
       />
 
-      <SuperAdminModal
-        isOpen={superAdminOpen}
-        onClose={() => setSuperAdminOpen(false)}
-        commercialState={commercialState}
-        onUpdateCommercialState={setCommercialState}
-      />
+      {superAdminOpen && (
+        <SuperAdminModal
+          isOpen={superAdminOpen}
+          onClose={() => setSuperAdminOpen(false)}
+          commercialState={commercialState}
+          onUpdateCommercialState={setCommercialState}
+        />
+      )}
+      </Suspense>
 
       <ConfirmDialog
         isOpen={resetNormalConfirmOpen}
