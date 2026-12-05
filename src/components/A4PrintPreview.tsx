@@ -136,19 +136,21 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
     [template.kind, hasKubFoley, draft.kubPvr]
   );
 
+  const isEarlyObs =
+    template.kind === 'early_pregnancy' || template.kind === 'whole_abdomen_early_pregnancy';
   const isSecondThirdObs =
     template.kind === 'pregnancy_profile' || template.kind === 'whole_abdomen_pregnancy';
 
   const pregResult = useMemo(
     () =>
-      template.kind === 'early_pregnancy' || isSecondThirdObs
+      isEarlyObs || isSecondThirdObs
         ? calculatePregnancyBiometry(
             draft.pregnancy,
             draft.patient.date,
-            template.kind === 'early_pregnancy'
+            isEarlyObs
           )
         : null,
-    [template.kind, isSecondThirdObs, draft.pregnancy, draft.patient.date]
+    [isEarlyObs, isSecondThirdObs, draft.pregnancy, draft.patient.date]
   );
 
   const twinResult = useMemo(

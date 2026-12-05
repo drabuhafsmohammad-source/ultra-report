@@ -217,6 +217,7 @@ export function parseLocalShorthand(params: {
 
   const isPregTemplate =
     template.kind === 'early_pregnancy' ||
+    template.kind === 'whole_abdomen_early_pregnancy' ||
     template.kind === 'pregnancy_profile' ||
     template.kind === 'whole_abdomen_pregnancy';
 
@@ -1027,6 +1028,7 @@ export function parseLocalShorthand(params: {
       handled = true;
     } else if (
       (template.kind === 'early_pregnancy' ||
+        template.kind === 'whole_abdomen_early_pregnancy' ||
         template.kind === 'pregnancy_profile' ||
         template.kind === 'whole_abdomen_pregnancy') &&
       /^(?:crl|msd|gsd|bpd|hc|ac|fl|fhr|afi|sdp|cervix)\s*[:=]?\s*\d+(?:\.\d+)?/i.test(lower)

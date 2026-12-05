@@ -581,6 +581,51 @@ export const QUICK_MACROS_BY_TEMPLATE: Record<string, QuickMacro[]> = {
       adviceList: ['Obstetrician review is advised.', 'Follow-up scan after 4–6 weeks.'],
     },
   ],
+  whole_abdomen_early_pregnancy: [
+    {
+      id: 'waep_normal',
+      label: 'All Normal + Live Early Preg.',
+      description: 'Normal abdominal organs with live early intrauterine pregnancy',
+      requiredSex: 'Female',
+      organs: {},
+      pregnancy: {
+        fetalNumber: 'Single',
+        cardiacActivity: 'Present',
+        fhrBpm: '',
+      },
+      adviceList: [],
+    },
+    {
+      id: 'waep_fatty_1',
+      label: 'Fatty Liver Gr-I',
+      description: 'Grade I fatty liver with live early intrauterine pregnancy',
+      requiredSex: 'Female',
+      organs: {
+        liver: [
+          {
+            presetId: 'liver_fatty',
+            values: { liverSize: 'normal in size', grade: 'Grade I' },
+          },
+        ],
+      },
+      adviceList: [],
+    },
+    {
+      id: 'waep_cholelithiasis',
+      label: 'Cholelithiasis + Early Preg.',
+      description: 'Gallbladder calculus with live early intrauterine pregnancy',
+      requiredSex: 'Female',
+      organs: {
+        gall_bladder: [
+          {
+            presetId: 'gb_stone',
+            values: { count: 'single', size: '10' },
+          },
+        ],
+      },
+      adviceList: ['Surgical and obstetrician consultation is advised.'],
+    },
+  ],
   whole_abdomen_pregnancy: [
     {
       id: 'wap_normal',

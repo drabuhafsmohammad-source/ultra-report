@@ -9,6 +9,7 @@ export type TemplateKind =
   | 'kub'
   | 'early_pregnancy'
   | 'pregnancy_profile'
+  | 'whole_abdomen_early_pregnancy'
   | 'whole_abdomen_pregnancy'
   | 'postpartum'
   | 'breast'

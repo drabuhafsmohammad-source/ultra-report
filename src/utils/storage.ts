@@ -165,6 +165,7 @@ export function createFreshDraft(
     templateId === 'follicular_monitoring' ||
     templateId === 'obs_doppler_bpp' ||
     templateId === 'pregnancy_profile' ||
+    templateId === 'whole_abdomen_early_pregnancy' ||
     templateId === 'whole_abdomen_pregnancy' ||
     templateId === 'postpartum' ||
     templateId === 'breast';

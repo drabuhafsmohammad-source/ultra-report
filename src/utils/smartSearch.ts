@@ -28,6 +28,7 @@ const TEMPLATE_ALIASES: Record<string, string[]> = {
   abortion_loss: ['abortion', 'miscarriage', 'rpoc', 'pregnancy loss', 'blighted ovum', 'missed abortion'],
   pregnancy_profile: ['pregnancy profile', 'pregnancy', 'obs', 'obstetric', '2nd trimester', '3rd trimester', 'twin', 'anomaly', 'fetal'],
   obs_doppler_bpp: ['doppler', 'bpp', 'biophysical profile', 'umbilical artery', 'mca', 'fetal doppler', 'color doppler', 'manning'],
+  whole_abdomen_early_pregnancy: ['whole abdomen with early pregnancy', 'whole abdomen early pregnancy', 'abdomen early pregnancy', 'wa early', 'wa 1st trimester', 'early pregnancy abdomen'],
   whole_abdomen_pregnancy: ['whole abdomen with pregnancy', 'whole abdomen pregnancy', 'abdomen pregnancy', 'pregnant abdomen', 'wa pregnancy'],
   postpartum: ['postpartum', 'puerperium', 'post lscs', 'post nvd', 'after delivery'],
   thyroid: ['thyroid', 'neck', 'thyroid and neck', 'tirads', 'goiter'],

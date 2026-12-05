@@ -452,10 +452,11 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
 
   if (
     kind === 'early_pregnancy' ||
+    kind === 'whole_abdomen_early_pregnancy' ||
     kind === 'pregnancy_profile' ||
     kind === 'whole_abdomen_pregnancy'
   ) {
-    const isEarly = kind === 'early_pregnancy';
+    const isEarly = kind === 'early_pregnancy' || kind === 'whole_abdomen_early_pregnancy';
     const isTwin = !isEarly && Boolean(pregnancy.isTwin);
     const isCardiacAbsent = pregnancy.cardiacActivity === 'Absent';
     const bioUnit: 'mm' | 'cm' = pregnancy.biometryUnit === 'cm' ? 'cm' : 'mm';

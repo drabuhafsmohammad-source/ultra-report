@@ -1597,11 +1597,15 @@ export function generateAutoImpression(params: {
   // Pregnancy summary line (suppressed when non-viable / ectopic / molar / PUL / IUD / Early Twin preset is selected)
   if (
     template.kind === 'early_pregnancy' ||
+    template.kind === 'whole_abdomen_early_pregnancy' ||
     template.kind === 'pregnancy_profile' ||
     template.kind === 'whole_abdomen_pregnancy'
   ) {
-    const isEarly = template.kind === 'early_pregnancy';
-    const isWholeAbdPreg = template.kind === 'whole_abdomen_pregnancy';
+    const isEarly =
+      template.kind === 'early_pregnancy' || template.kind === 'whole_abdomen_early_pregnancy';
+    const isWholeAbdPreg =
+      template.kind === 'whole_abdomen_pregnancy' ||
+      template.kind === 'whole_abdomen_early_pregnancy';
 
     if (suppressLiveSummary && abnormalities.length > 0) {
       const numbered = abnormalities.map((line, i) => `${i + 1}. ${line}.`);

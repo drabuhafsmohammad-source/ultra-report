@@ -4279,6 +4279,63 @@ function createWholeAbdomenPregnancyTemplate(base: ScanTemplate[]): ScanTemplate
   };
 }
 
+function createWholeAbdomenEarlyPregnancyTemplate(base: ScanTemplate[]): ScanTemplate {
+  const wa = base.find((t) => t.id === 'whole_abdomen')!;
+  const ep = base.find((t) => t.id === 'early_pregnancy')!;
+  const pick = (
+    tpl: ScanTemplate,
+    id: string,
+    overrides: Partial<OrganDefinition> = {}
+  ): OrganDefinition => {
+    const src = tpl.organs.find((o) => o.id === id)!;
+    return { ...src, ...overrides };
+  };
+
+  return {
+    id: 'whole_abdomen_early_pregnancy',
+    name: 'USG of Whole Abdomen with Early Pregnancy',
+    shortTitle: 'Whole Abd. + Early Preg.',
+    category: 'Obstetrics',
+    kind: 'whole_abdomen_early_pregnancy',
+    normalImpression:
+      'Normal abdominal sonographic study with single live early intrauterine pregnancy.',
+    organs: [
+      pick(wa, 'liver', {
+        normalClassic:
+          '{{sizeClause}} with homogeneous echotexture. No focal lesion; IHBR and portal vein normal.',
+        normalCompact: '{{sizeClause}}; homogeneous; no focal lesion; IHBR normal.',
+      }),
+      pick(wa, 'gall_bladder', {
+        normalClassic:
+          'Well distended with normal wall thickness; clear lumen; no calculus or sludge. CBD normal.',
+        normalCompact: 'Well distended; normal wall; no calculus or sludge; CBD normal.',
+      }),
+      pick(wa, 'pancreas', {
+        normalClassic:
+          '{{sizeClause}} with uniform echotexture; MPD not dilated; no focal mass.',
+        normalCompact: '{{sizeClause}}; uniform; MPD not dilated.',
+      }),
+      pick(wa, 'spleen', {
+        normalClassic: '{{sizeClause}} with homogeneous echotexture; no focal lesion.',
+        normalCompact: '{{sizeClause}}; homogeneous; no focal lesion.',
+      }),
+      pick(wa, 'kidneys', {
+        normalClassic:
+          'Both kidneys are {{sizeClause}} with preserved CMD; no calculus or hydronephrosis.',
+        normalCompact: 'Both kidneys {{sizeClause}}; preserved CMD; no calculus or hydronephrosis.',
+      }),
+      pick(wa, 'urinary_bladder', {
+        normalClassic: 'Adequately filled with smooth wall; clear lumen; no calculus or mass.',
+        normalCompact: 'Adequately filled; smooth wall; clear lumen.',
+      }),
+      pick(ep, 'ep_gsac', {}),
+      pick(ep, 'ep_embryo', {}),
+      pick(ep, 'ep_adnexa', {}),
+    ],
+  };
+}
+
+const wholeAbdomenEarlyPregnancyTemplate = createWholeAbdomenEarlyPregnancyTemplate(BASE_SCAN_TEMPLATES);
 const wholeAbdomenPregnancyTemplate = createWholeAbdomenPregnancyTemplate(BASE_SCAN_TEMPLATES);
 const {
   hbsTemplate,
@@ -4298,6 +4355,7 @@ export const INITIAL_SCAN_TEMPLATES: ScanTemplate[] = [
   follicularTemplate,
   ...BASE_SCAN_TEMPLATES.slice(laIdx + 1, ppIdx + 1),
   obsDopplerBppTemplate,
+  wholeAbdomenEarlyPregnancyTemplate,
   wholeAbdomenPregnancyTemplate,
   ...BASE_SCAN_TEMPLATES.slice(ppIdx + 1),
   chestPleuraTemplate,

@@ -111,6 +111,7 @@ export default function App() {
         'early_pregnancy',
         'abortion_loss',
         'pregnancy_profile',
+        'whole_abdomen_early_pregnancy',
         'whole_abdomen_pregnancy',
         'postpartum',
       ].includes(initial.templateId) &&
@@ -354,6 +355,7 @@ export default function App() {
     activeTemplate.id === 'follicular_monitoring' ||
     activeTemplate.id === 'obs_doppler_bpp' ||
     activeTemplate.kind === 'pregnancy_profile' ||
+    activeTemplate.kind === 'whole_abdomen_early_pregnancy' ||
     activeTemplate.kind === 'whole_abdomen_pregnancy' ||
     activeTemplate.kind === 'postpartum';
 
@@ -370,13 +372,15 @@ export default function App() {
   const scanComputedContext = useMemo((): Record<string, string> | undefined => {
     if (
       activeTemplate.kind === 'early_pregnancy' ||
+      activeTemplate.kind === 'whole_abdomen_early_pregnancy' ||
       activeTemplate.kind === 'pregnancy_profile' ||
       activeTemplate.kind === 'whole_abdomen_pregnancy'
     ) {
       const bio = calculatePregnancyBiometry(
         draft.pregnancy,
         draft.patient.date,
-        activeTemplate.kind === 'early_pregnancy'
+        activeTemplate.kind === 'early_pregnancy' ||
+          activeTemplate.kind === 'whole_abdomen_early_pregnancy'
       );
       return {
         ga: bio.finalGaFormatted !== '—' ? bio.finalGaFormatted : '',
@@ -726,6 +730,7 @@ export default function App() {
       templateId === 'follicular_monitoring' ||
       templateId === 'obs_doppler_bpp' ||
       templateId === 'pregnancy_profile' ||
+      templateId === 'whole_abdomen_early_pregnancy' ||
       templateId === 'whole_abdomen_pregnancy' ||
       templateId === 'postpartum' ||
       templateId === 'breast';
@@ -880,6 +885,7 @@ export default function App() {
       recordTemplate?.kind === 'early_pregnancy' ||
       recordTemplate?.id === 'abortion_loss' ||
       recordTemplate?.kind === 'pregnancy_profile' ||
+      recordTemplate?.kind === 'whole_abdomen_early_pregnancy' ||
       recordTemplate?.kind === 'whole_abdomen_pregnancy' ||
       recordTemplate?.kind === 'postpartum';
     const normalizedPatient = forceFemale
@@ -1295,6 +1301,7 @@ export default function App() {
                 targetTpl.kind === 'pregnancy_profile' ||
                 targetTpl.id === 'obs_doppler_bpp' ||
                 targetTpl.id === 'follicular_monitoring' ||
+                targetTpl.kind === 'whole_abdomen_early_pregnancy' ||
                 targetTpl.kind === 'whole_abdomen_pregnancy' ||
                 targetTpl.kind === 'postpartum' ||
                 targetTpl.kind === 'breast'

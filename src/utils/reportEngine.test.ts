@@ -785,6 +785,49 @@ test('Whole Abdomen with Pregnancy template combines abdominal & obstetric organ
   assert.equal(mixedImp.lines[1], '2. Grade I fatty infiltration of the liver.');
 });
 
+test('Whole Abdomen with Early Pregnancy template combines abdominal & 1st trimester organs and CRL GA', () => {
+  const waep = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'whole_abdomen_early_pregnancy')!;
+  assert.ok(waep);
+  assert.equal(waep.kind, 'whole_abdomen_early_pregnancy');
+  assert.equal(waep.category, 'Obstetrics');
+  assert.equal(waep.organs.length, 9);
+
+  const organs = getVisibleOrgans(waep, 'Female');
+  const normalImp = generateAutoImpression({
+    template: waep,
+    visibleOrgans: organs,
+    organStates: {},
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: { ...emptyPreg, crlMm: '18', gsdMm: '26' },
+    scanDate: '2026-05-01',
+  });
+  assert.equal(normalImp.isNormal, true);
+  assert.ok(normalImp.formattedText.startsWith('Normal abdominal sonographic study with single live intrauterine pregnancy of about'));
+
+  const mixedImp = generateAutoImpression({
+    template: waep,
+    visibleOrgans: organs,
+    organStates: {
+      gall_bladder: {
+        status: 'abnormal',
+        measurement: '',
+        selectedPresets: [{ presetId: 'gb_stone', values: { count: 'single', size: '10' } }],
+        customFinding: '',
+        customImpression: '',
+      },
+    },
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: { ...emptyPreg, crlMm: '18' },
+    scanDate: '2026-05-01',
+  });
+  assert.equal(mixedImp.isNormal, false);
+  assert.equal(mixedImp.lines.length, 2);
+  assert.ok(mixedImp.lines[0].includes('Single live intrauterine pregnancy of about'));
+  assert.equal(mixedImp.lines[1], '2. Cholelithiasis.');
+});
+
 test('Cross-organ alignment synchronizes Thyroid diffuse disease and Scrotum epididymo-orchitis', () => {
   const thyroid = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'thyroid')!;
   const thLeft = thyroid.organs.find((o) => o.id === 'th_left')!;
