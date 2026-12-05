@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Minimize2 } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Minimize2, Pencil } from 'lucide-react';
 import type {
   AppSettings,
   ChamberHeader,
@@ -31,6 +31,9 @@ interface A4PrintPreviewProps {
   activeHeader: ChamberHeader;
   onFormatChange: (fmt: ReportFormat) => void;
   onToggleFitToOnePage: () => void;
+  onFocusOrgan?: (organId: string) => void;
+  onOpenSettings?: () => void;
+  onCopyReport?: () => void;
 }
 
 const A4_WIDTH_PX = 794; // 210mm @ 96dpi
@@ -53,10 +56,15 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
   activeHeader,
   onFormatChange,
   onToggleFitToOnePage,
+  onFocusOrgan,
+  onOpenSettings,
+  onCopyReport,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const bodyMeasureRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.68);
+  const [zoomMode, setZoomMode] = useState<'fit' | '90' | '100'>('fit');
+  const [copied, setCopied] = useState(false);
   const [measuredBodyHeight, setMeasuredBodyHeight] = useState(0);
 
   const isPadMode = settings.print.mode === 'preprinted_pad';
@@ -247,12 +255,15 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
   const cxUnit = draft.pregnancy.cervixUnit === 'mm' ? 'mm' : 'cm';
   const cxVal = draft.pregnancy.cervixLengthCm?.trim() || draft.pregnancy.cervixLengthMm?.trim() || '';
 
+  const effectiveScale = zoomMode === 'fit' ? scale : zoomMode === '90' ? 0.9 : 1;
+  const isDemoHeader = !isPadMode && activeHeader.name.toUpperCase().includes('MEDINOVA');
+
   return (
-    <div className="print-pane flex h-full flex-col bg-gradient-to-br from-slate-800 via-slate-900 to-teal-950">
-      {/* Frosted Dark Preview Toolbar (screen only) */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-slate-900/75 px-3.5 py-2 text-xs text-slate-200 backdrop-blur-md">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {/* Frosted Dark Segmented Report Format Switcher */}
+    <div className="print-pane preview-desk flex h-full flex-col bg-slate-200/85">
+      {/* Clean Preview Toolbar (screen only) */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-300/70 bg-slate-900 px-3.5 py-2 text-xs text-slate-200">
+        <div className="flex items-center gap-2 min-w-0">
+          {/* Segmented Report Format Switcher */}
           <div
             className="inline-flex items-center rounded-lg bg-white/10 p-0.5 ring-1 ring-white/15 shrink-0"
             role="radiogroup"
@@ -269,7 +280,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                   onClick={() => onFormatChange(opt.value)}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-r from-teal-500 to-cyan-500 text-white shadow-sm'
+                      ? 'bg-teal-600 text-white shadow-sm'
                       : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -279,12 +290,36 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
             })}
           </div>
 
-          <span className="hidden xl:inline text-[11px] font-medium text-cyan-200/80 whitespace-nowrap">
-            {isPadMode ? `Pad · ${settings.print.padTopMarginMm}mm` : 'Blank A4'}
-          </span>
+          {/* Zoom Mode */}
+          <div className="hidden sm:inline-flex items-center rounded-lg bg-white/10 p-0.5 ring-1 ring-white/10 text-[10px] font-semibold">
+            {(['fit', '90', '100'] as const).map((zm) => (
+              <button
+                key={zm}
+                type="button"
+                onClick={() => setZoomMode(zm)}
+                className={`rounded px-1.5 py-0.5 uppercase cursor-pointer transition-colors ${
+                  zoomMode === zm ? 'bg-white/20 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {zm === 'fit' ? 'Fit' : `${zm}%`}
+              </button>
+            ))}
+          </div>
+
+          {isDemoHeader && onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Customize your clinic header and doctor signature in Settings"
+              className="hidden xl:inline-flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+            >
+              <Pencil className="h-2.5 w-2.5" />
+              Edit Clinic Header
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Overflow Warning or Fit Status */}
           {compactMetrics.isOverflowing ? (
             <span
@@ -304,12 +339,37 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
             </span>
           )}
 
+          {onCopyReport && (
+            <button
+              type="button"
+              onClick={() => {
+                onCopyReport();
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1600);
+              }}
+              title="Copy plain report text (for WhatsApp / EMR)"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 text-[11px] font-semibold text-slate-200 hover:bg-white/20 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-300" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span className="hidden sm:inline">Copy</span>
+                </>
+              )}
+            </button>
+          )}
+
           {/* Fit to 1 Page Toggle */}
           <button
             type="button"
             aria-pressed={settings.print.fitToOnePage}
             onClick={onToggleFitToOnePage}
-            className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               settings.print.fitToOnePage
                 ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-200 shadow-xs'
                 : 'border-white/15 bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white'
@@ -321,25 +381,25 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
         </div>
       </div>
 
-      {/* Scrollable Dark Light-Box Desk Viewport containing scaled crisp white A4 Paper */}
+      {/* Scrollable Architectural Desk Viewport containing scaled crisp white A4 Paper */}
       <div
         ref={viewportRef}
-        className="print-viewport dark-scroll flex-1 overflow-y-auto overflow-x-hidden p-4 flex justify-center items-start"
+        className="print-viewport clinical-scroll flex-1 overflow-auto p-4 flex justify-center items-start"
       >
         <div
           className="a4-scale-wrapper shrink-0"
           style={{
-            width: `${Math.round(A4_WIDTH_PX * scale)}px`,
-            height: `${Math.round(A4_HEIGHT_PX * scale)}px`,
+            width: `${Math.round(A4_WIDTH_PX * effectiveScale)}px`,
+            height: `${Math.round(A4_HEIGHT_PX * effectiveScale)}px`,
           }}
         >
           <article
             data-testid="a4-print-sheet"
             aria-label="A4 Ultrasound Report Preview"
-            className="a4-sheet shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] ring-1 ring-white/20 print:shadow-none print:ring-0 flex flex-col justify-between bg-white text-slate-950"
+            className="a4-sheet shadow-[0_18px_45px_-12px_rgba(15,23,42,0.32)] ring-1 ring-slate-900/10 print:shadow-none print:ring-0 flex flex-col justify-between bg-white text-slate-950"
             style={
               {
-                '--preview-scale': scale,
+                '--preview-scale': effectiveScale,
                 paddingLeft: '14mm',
                 paddingRight: '14mm',
                 paddingTop: isPadMode ? `${settings.print.padTopMarginMm}mm` : '10mm',
@@ -756,7 +816,11 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           key={entry.organId}
                           data-testid={`a4-organ-${entry.organId}`}
                           data-abnormal={entry.isAbnormal ? 'true' : 'false'}
+                          onClick={() => onFocusOrgan?.(entry.organId)}
+                          title={onFocusOrgan ? `Click to jump to ${entry.label}` : undefined}
                           className={`grid grid-cols-12 gap-2 items-baseline ${
+                            onFocusOrgan ? 'cursor-pointer hover:bg-teal-50/40 print:hover:bg-transparent rounded' : ''
+                          } ${
                             entry.isAbnormal
                               ? 'rounded-r border-l-[3px] border-red-700 bg-amber-100/75 px-2.5 py-1.5 -mx-2.5'
                               : ''
@@ -791,11 +855,13 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           key={entry.organId}
                           data-testid={`a4-organ-${entry.organId}`}
                           data-abnormal={entry.isAbnormal ? 'true' : 'false'}
-                          className={
+                          onClick={() => onFocusOrgan?.(entry.organId)}
+                          title={onFocusOrgan ? `Click to jump to ${entry.label}` : undefined}
+                          className={`${onFocusOrgan ? 'cursor-pointer hover:bg-teal-50/40 print:hover:bg-transparent rounded ' : ''}${
                             entry.isAbnormal
                               ? 'rounded-r border-l-[3px] border-red-700 bg-amber-100/75 px-2.5 py-1.5 -mx-2.5'
                               : 'pb-1.5 border-b border-slate-100 last:border-b-0'
-                          }
+                          }`}
                         >
                           <div
                             className={`font-display font-bold uppercase tracking-wide text-[1.12em] leading-snug ${

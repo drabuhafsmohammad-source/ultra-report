@@ -556,21 +556,18 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
   return (
     <section
       aria-label="Organ Findings"
-      className="rounded-xl bg-white shadow-sm ring-1 ring-slate-900/5"
+      className="rounded-xl bg-white shadow-sm ring-1 ring-slate-200/80"
     >
-      {/* Slim Colourful Top Accent Strip */}
-      <div className="h-[3px] w-full overflow-hidden rounded-t-xl bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-500" />
-
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-gradient-to-r from-teal-50/50 via-white to-cyan-50/40">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/60 rounded-t-xl">
         <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-emerald-500 text-white shadow-xs">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-teal-700 text-white shadow-xs">
             <Activity className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <h2 className="font-display text-sm font-bold text-slate-900">Organ Findings</h2>
           <span className="text-xs text-slate-300" aria-hidden="true">·</span>
           <span
             className={`text-xs font-semibold tabular-nums ${
-              abnormalCount > 0 ? 'text-rose-600' : 'text-emerald-700'
+              abnormalCount > 0 ? 'text-rose-600' : 'text-slate-500'
             }`}
           >
             {abnormalCount === 0
@@ -615,13 +612,14 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
           return (
             <div
               key={organ.id}
+              id={`organ-row-${organ.id}`}
               data-testid={`organ-row-${organ.id}`}
-              className={`px-4 py-2.5 transition-colors ${
+              className={`px-4 py-2.5 transition-colors border-l-[3px] ${
                 isExcluded
-                  ? 'bg-slate-50/75 opacity-75'
+                  ? 'border-l-transparent bg-slate-50/75 opacity-70'
                   : isAbnormal
-                    ? 'bg-gradient-to-r from-rose-50/90 via-orange-50/35 to-white'
-                    : 'bg-white hover:bg-cyan-50/25'
+                    ? 'border-l-rose-500 bg-rose-50/40'
+                    : 'border-l-transparent bg-white hover:bg-slate-50/70'
               }`}
             >
               {/* Primary Organ Row */}
@@ -632,7 +630,7 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                       isExcluded
                         ? 'bg-slate-100 text-slate-400 ring-slate-200'
                         : isAbnormal
-                          ? 'bg-gradient-to-br from-rose-500 to-orange-500 text-white ring-rose-400/50 shadow-xs'
+                          ? 'bg-rose-600 text-white ring-rose-500/40 shadow-xs'
                           : badgeClass
                     }`}
                   >
@@ -739,8 +737,8 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                         }
                         className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                           !isAbnormal
-                            ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-xs'
-                            : 'text-slate-600 hover:bg-white/70 hover:text-emerald-700'
+                            ? 'bg-white text-slate-700 shadow-2xs ring-1 ring-slate-200/90'
+                            : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
                         }`}
                       >
                         Normal
@@ -757,8 +755,8 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                         }
                         className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                           isAbnormal
-                            ? 'bg-gradient-to-r from-rose-500 via-red-500 to-orange-500 text-white shadow-xs'
-                            : 'text-slate-600 hover:bg-white/70 hover:text-rose-700'
+                            ? 'bg-rose-600 text-white shadow-xs'
+                            : 'text-slate-500 hover:bg-white/70 hover:text-rose-700'
                         }`}
                       >
                         Abnormal
@@ -782,10 +780,10 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                         excluded: !Boolean(prev.excluded),
                       }))
                     }
-                    className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex h-7 items-center gap-1 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       isExcluded
-                        ? 'border-teal-600 bg-teal-50 text-teal-800 hover:bg-teal-100'
-                        : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800'
+                        ? 'border-teal-600 bg-teal-50 px-2 text-teal-800 hover:bg-teal-100'
+                        : 'border-transparent bg-transparent px-1.5 text-slate-400 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-700'
                     }`}
                   >
                     {isExcluded ? (
@@ -794,10 +792,7 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                         <span>Include</span>
                       </>
                     ) : (
-                      <>
-                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="hidden sm:inline">Omit</span>
-                      </>
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                   </button>
                 </div>

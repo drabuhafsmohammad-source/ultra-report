@@ -83,16 +83,13 @@ export const ImpressionEditor: React.FC<ImpressionEditorProps> = ({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-900/5">
-      {/* Slim Colourful Top Accent Strip */}
-      <div className="h-[3px] w-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500" />
-
+    <section className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200/80">
       <div className="p-4 space-y-4">
         {/* Impression Header & Textarea */}
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-teal-700 text-white shadow-xs">
                 <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <h2 className="font-display text-sm font-bold text-slate-900">Impression &amp; Advice</h2>

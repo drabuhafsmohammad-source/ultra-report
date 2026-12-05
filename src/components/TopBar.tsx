@@ -18,6 +18,8 @@ import {
   ShieldCheck,
   Users,
   MoreVertical,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import type { AccountRole } from '../types/commercial';
 import type {
@@ -56,6 +58,8 @@ interface TopBarProps {
   onOpenAccount?: () => void;
   onOpenCentreAdmin?: () => void;
   onOpenSuperAdmin?: () => void;
+  darkRoomMode?: boolean;
+  onToggleDarkRoomMode?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -102,6 +106,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenAccount,
   onOpenCentreAdmin,
   onOpenSuperAdmin,
+  darkRoomMode = false,
+  onToggleDarkRoomMode,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -237,6 +243,37 @@ export const TopBar: React.FC<TopBarProps> = ({
                 >
                   <div className="h-[3px] w-full bg-gradient-to-r from-teal-500 via-cyan-500 to-indigo-500" />
                   <div className="clinical-scroll max-h-[68vh] overflow-y-auto p-1.5 space-y-2">
+                    {/* Most Used Quick-Switch Pills */}
+                    <div className="px-2 pt-1 pb-2 border-b border-slate-100">
+                      <div className="text-[10px] font-bold tracking-wide text-slate-400 uppercase mb-1.5">
+                        Most Used
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {['whole_abdomen', 'pregnancy_profile', 'early_pregnancy', 'kub_pvr', 'tvs_pelvis']
+                          .map((id) => templates.find((t) => t.id === id))
+                          .filter((t): t is ScanTemplate => Boolean(t))
+                          .map((tpl) => {
+                            const isActive = tpl.id === activeTemplate.id;
+                            return (
+                              <button
+                                key={`pin-${tpl.id}`}
+                                type="button"
+                                onClick={() => {
+                                  onSelectTemplate(tpl.id);
+                                  setTemplateMenuOpen(false);
+                                }}
+                                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-teal-700 text-white'
+                                    : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-800'
+                                }`}
+                              >
+                                {tpl.shortTitle}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
                     {groupedTemplates.map((group) => (
                       <div key={group.label}>
                         <div className="flex items-center gap-1.5 px-2.5 pt-1.5 pb-1 text-[11px] font-bold tracking-wide text-slate-400 uppercase">
@@ -319,6 +356,27 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden xl:inline">Offline</span>
               </span>
+            )}
+
+            {onToggleDarkRoomMode && (
+              <button
+                type="button"
+                onClick={onToggleDarkRoomMode}
+                aria-pressed={darkRoomMode}
+                aria-label={darkRoomMode ? 'Switch to Light Mode' : 'Switch to USG Dark Room Mode'}
+                title={darkRoomMode ? 'Light Mode' : 'USG Dark Room Mode (Low-Glare)'}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ring-1 transition-all shrink-0 cursor-pointer ${
+                  darkRoomMode
+                    ? 'bg-amber-400/20 text-amber-200 ring-amber-300/40 hover:bg-amber-400/30'
+                    : 'bg-white/10 text-cyan-100 ring-white/20 hover:bg-white/20 hover:text-white'
+                }`}
+              >
+                {darkRoomMode ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
             )}
 
             <button

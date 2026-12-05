@@ -123,6 +123,24 @@ export default function App() {
   });
 
   const [mobileTab, setMobileTab] = useState<'edit' | 'preview'>('edit');
+  const [darkRoomMode, setDarkRoomMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('ultra_report_dark_room_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleDarkRoomMode = () => {
+    setDarkRoomMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('ultra_report_dark_room_v1', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'neutral' | 'error' } | null>(null);
 
@@ -1425,7 +1443,11 @@ export default function App() {
     : 'Login / Trial';
 
   return (
-    <div className="print-app-shell flex h-screen flex-col overflow-hidden bg-gradient-to-br from-cyan-50/80 via-slate-50 to-indigo-50/70 text-slate-900">
+    <div
+      className={`print-app-shell flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900 ${
+        darkRoomMode ? 'dark-room' : ''
+      }`}
+    >
       {commercialState.broadcastNotice && (
         <div className="no-print bg-teal-900 px-4 py-1 text-center text-[11px] font-medium text-cyan-100">
           {commercialState.broadcastNotice}
@@ -1492,13 +1514,15 @@ export default function App() {
         }}
         onOpenCentreAdmin={() => setCentreAdminOpen(true)}
         onOpenSuperAdmin={() => setSuperAdminOpen(true)}
+        darkRoomMode={darkRoomMode}
+        onToggleDarkRoomMode={toggleDarkRoomMode}
       />
 
       {/* Split-Screen Workspace: Left 55% Data Entry | Right 45% Live A4 Print Preview */}
       <main className="print-main flex flex-1 min-h-0 overflow-hidden">
         {/* Left Entry Panel (55% on Desktop) */}
         <div
-          className={`no-print clinical-scroll h-full overflow-y-auto p-3 lg:p-3.5 space-y-3 border-r border-slate-300/60 bg-gradient-to-br from-cyan-50/80 via-slate-50 to-indigo-50/70 ${
+          className={`no-print clinical-scroll h-full overflow-y-auto p-3 lg:p-3.5 space-y-3 border-r border-slate-200/80 bg-slate-50/90 ${
             mobileTab === 'edit' ? 'block w-full' : 'hidden'
           } lg:block lg:w-[55%]`}
         >
@@ -1856,9 +1880,80 @@ export default function App() {
                 },
               }))
             }
+            onFocusOrgan={(organId: string) => {
+              setMobileTab('edit');
+              window.requestAnimationFrame(() => {
+                const el = document.getElementById(`organ-row-${organId}`);
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  el.classList.remove('organ-flash-ring');
+                  void el.offsetWidth;
+                  el.classList.add('organ-flash-ring');
+                }
+              });
+            }}
+            onOpenSettings={() => {
+              setSettingsInitialTab('profiles');
+              setSettingsOpen(true);
+            }}
+            onCopyReport={() => {
+              const lines = [
+                activeTemplate.name.toUpperCase(),
+                draft.patient.name ? `Patient: ${draft.patient.name}${draft.patient.age ? ` (${draft.patient.age} ${draft.patient.ageUnit} / ${draft.patient.sex})` : ''}` : '',
+                '',
+                ...renderedOrgans.map((o) => `${o.label}: ${o.classicText}`),
+                '',
+                `IMPRESSION:\n${finalImpressionText}`,
+                ...(draft.adviceList.length > 0 || draft.customAdvice.trim()
+                  ? ['', `Advice: ${[...draft.adviceList, draft.customAdvice.trim()].filter(Boolean).join(' ')}`]
+                  : []),
+              ].filter((l, i, arr) => !(l === '' && arr[i - 1] === ''));
+              void navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+                showToast('Report text copied to clipboard.');
+              });
+            }}
           />
         </div>
       </main>
+
+      {/* Mobile Sticky Bottom Dock (Edit | Preview | Print) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="no-print lg:hidden shrink-0 border-t border-slate-200 bg-white/95 backdrop-blur-md px-3 py-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+      >
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMobileTab('edit')}
+            className={`flex h-9 items-center justify-center rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              mobileTab === 'edit'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            Edit Form
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('preview')}
+            className={`flex h-9 items-center justify-center rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              mobileTab === 'preview'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            A4 Preview
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="flex h-9 items-center justify-center gap-1 rounded-lg bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+            Print
+          </button>
+        </div>
+      </nav>
 
       {/* Modals */}
       <HistoryModal

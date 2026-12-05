@@ -790,8 +790,8 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
       aria-label="Universal Smart Command and Search Bar"
       className="relative"
     >
-      <div className="rounded-xl bg-gradient-to-r from-teal-400/55 via-cyan-400/50 to-indigo-400/55 p-[1.5px] shadow-sm shadow-cyan-900/10 transition-all focus-within:from-teal-500 focus-within:via-cyan-500 focus-within:to-indigo-500 focus-within:shadow-md focus-within:shadow-cyan-500/20">
-        <div className="rounded-[10.5px] bg-white p-1.5">
+      <div className="rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200/90 transition-all focus-within:ring-2 focus-within:ring-teal-500/70 focus-within:shadow-md">
+        <div>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -800,7 +800,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
             className="flex items-center gap-1.5"
           >
             <div className="relative flex-1 min-w-0">
-              <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br from-teal-500/15 to-cyan-500/20 text-teal-700">
+              <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-md bg-teal-50 text-teal-700">
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
               </div>
               <input
@@ -837,7 +837,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : (
-                <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded-md border border-indigo-200/80 bg-indigo-50/60 px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-indigo-600">
+                <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-slate-500">
                   Ctrl K
                 </kbd>
               )}
@@ -851,8 +851,8 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
               title={listening ? 'Stop voice dictation' : 'Speak findings (free browser Web Speech)'}
               className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 listening
-                  ? 'bg-gradient-to-r from-rose-600 to-red-500 text-white shadow-sm shadow-rose-500/30'
-                  : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/80 hover:bg-indigo-100'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
               }`}
             >
               {listening ? (
@@ -862,7 +862,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
                 </>
               ) : (
                 <>
-                  <Mic className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                  <Mic className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
                   <span className="hidden sm:inline">Mic</span>
                 </>
               )}
@@ -872,7 +872,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
               type="submit"
               disabled={loadingAi || !trimmedQuery}
               onKeyDown={handleLastControlKeyDown}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-teal-600 via-cyan-600 to-indigo-600 px-3 text-xs font-semibold text-white shadow-sm shadow-cyan-600/20 hover:brightness-105 disabled:opacity-45 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-teal-700 px-3 text-xs font-semibold text-white shadow-xs hover:bg-teal-800 disabled:opacity-45 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               {loadingAi ? (
                 <>
