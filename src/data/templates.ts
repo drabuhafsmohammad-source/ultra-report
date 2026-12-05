@@ -2119,8 +2119,6 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
       {
         id: 'ep_gsac',
         label: 'Uterus & Gestational Sac',
-        sizePlaceholder: 'MSD/GSD mm',
-        sizeUnitHint: 'mm',
         normalClassic:
           'Gravid uterus with normal myometrium showing a single regular intrauterine gestational sac with well-formed decidual reaction. No subchorionic hemorrhage.',
         normalCompact: 'Gravid uterus; single regular intrauterine G-sac; no SCH.',
