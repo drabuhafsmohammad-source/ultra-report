@@ -9,6 +9,9 @@ import {
   bpdMmToGaDays,
   flMmToGaDays,
   calculateHadlockEfw,
+  calculateHadlockEfwPercentile,
+  calculateExpectedGaFromPreviousScan,
+  getSruViabilityWarning,
   formatGaDays,
   getEddGuidelineMargin,
 } from './biometry';
@@ -345,4 +348,49 @@ test('loadActiveDraft resets stored old report date to todayIso and clears stale
       delete (globalThis as Record<string, unknown>).localStorage;
     }
   }
+});
+
+test('Previous early scan calculator, Hadlock EFW percentile, and SRU safety warnings work accurately', () => {
+  // 8w 2d on 2026-03-01 -> 60 days later on 2026-04-30 = 58 + 60 = 118 days = 16 wks 6 days
+  const prevCalc = calculateExpectedGaFromPreviousScan({
+    prevScanDate: '2026-03-01',
+    prevGaWeeks: '8',
+    prevGaDays: '2',
+    currentScanDate: '2026-04-30',
+  });
+  assert.ok(prevCalc);
+  assert.equal(prevCalc.expectedGaDays, 118);
+  assert.equal(prevCalc.expectedGaFormatted, '16 wks 6 days');
+
+  const bioPrev = calculatePregnancyBiometry(
+    basePregnancy({
+      prevScanDate: '2026-01-01',
+      prevScanGaWeeks: '10',
+      prevScanGaDays: '0',
+      eddMode: 'prev_scan',
+      bpdMm: '76',
+      hcMm: '275',
+      acMm: '258',
+      flMm: '58',
+    }),
+    '2026-06-05', // 155 days later -> Expected GA = 225 days (32w 1d)
+    false
+  );
+  assert.equal(bioPrev.selectedMethodLabel, 'Previous Early Scan');
+  assert.equal(bioPrev.finalGaFormatted, '32 wks 1 day');
+  assert.ok(bioPrev.growthLagDays !== null && bioPrev.growthLagDays >= 10);
+
+  // Hadlock EFW percentile at 32w0d (224 days): ~1900g is AGA; 1250g is SGA (<10th); 2550g is LGA (>90th)
+  const aga = calculateHadlockEfwPercentile(224, 1900);
+  const sga = calculateHadlockEfwPercentile(224, 1250);
+  const lga = calculateHadlockEfwPercentile(224, 2550);
+  assert.equal(aga?.category, 'aga');
+  assert.equal(sga?.category, 'sga');
+  assert.equal(lga?.category, 'lga');
+
+  // SRU viability warnings
+  assert.ok(getSruViabilityWarning({ presetId: 'ab_missed', crlMm: '5.2' })?.includes('< 7 mm'));
+  assert.equal(getSruViabilityWarning({ presetId: 'ab_missed', crlMm: '11' }), null);
+  assert.ok(getSruViabilityWarning({ presetId: 'ab_blighted', msdMm: '18' })?.includes('< 25 mm'));
+  assert.equal(getSruViabilityWarning({ presetId: 'ab_blighted', msdMm: '28' }), null);
 });

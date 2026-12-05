@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { X, Search, Edit2, Copy, Printer, Trash2, FileText } from 'lucide-react';
-import type { SavedReportRecord } from '../types/usg';
+import { X, Search, Edit2, Copy, Printer, Trash2, FileText, UserPlus } from 'lucide-react';
+import type { PatientSex, SavedReportRecord, ScanTemplate } from '../types/usg';
 import { formatDisplayDate } from '../utils/biometry';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -8,6 +8,14 @@ interface HistoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   reports: SavedReportRecord[];
+  templates?: ScanTemplate[];
+  onAddQueuePatient?: (params: {
+    name: string;
+    age: string;
+    sex: PatientSex;
+    templateId: string;
+    referredBy: string;
+  }) => void;
   onLoadReport: (record: SavedReportRecord, mode: 'edit' | 'duplicate' | 'print') => void;
   onDeleteReport: (id: string) => void;
 }
@@ -16,12 +24,19 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   isOpen,
   onClose,
   reports,
+  templates = [],
+  onAddQueuePatient,
   onLoadReport,
   onDeleteReport,
 }) => {
   const [activeTab, setActiveTab] = useState<'completed' | 'draft'>('completed');
   const [query, setQuery] = useState('');
   const [pendingDeleteRecord, setPendingDeleteRecord] = useState<SavedReportRecord | null>(null);
+  const [qName, setQName] = useState('');
+  const [qAge, setQAge] = useState('');
+  const [qSex, setQSex] = useState<PatientSex>('Female');
+  const [qTemplateId, setQTemplateId] = useState('whole_abdomen');
+  const [qRefBy, setQRefBy] = useState('');
 
   const completedCount = useMemo(
     () => reports.filter((r) => r.status === 'completed').length,
@@ -104,7 +119,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Drafts ({draftsCount})
+              Waiting Queue &amp; Drafts ({draftsCount})
             </button>
           </div>
 
@@ -120,6 +135,85 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
             />
           </div>
         </div>
+
+        {/* Receptionist / Assistant Quick Waiting Queue Entry Bar */}
+        {activeTab === 'draft' && onAddQueuePatient && templates.length > 0 && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!qName.trim()) return;
+              onAddQueuePatient({
+                name: qName.trim(),
+                age: qAge.trim(),
+                sex: qSex,
+                templateId: qTemplateId,
+                referredBy: qRefBy.trim(),
+              });
+              setQName('');
+              setQAge('');
+            }}
+            className="border-b border-teal-100 bg-teal-50/50 px-5 py-2.5 space-y-2"
+          >
+            <div className="flex items-center justify-between text-[11px] font-semibold text-teal-900">
+              <span>Quick Add Patient to Today&apos;s Waiting Queue (Assistant / Reception)</span>
+              <span className="text-slate-500 font-normal">Press Enter to add next patient</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
+              <input
+                type="text"
+                value={qName}
+                onChange={(e) => setQName(e.target.value)}
+                placeholder="Patient Name *"
+                className="col-span-2 sm:col-span-3 h-8 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                value={qAge}
+                onChange={(e) => setQAge(e.target.value)}
+                placeholder="Age"
+                className="col-span-1 sm:col-span-1 h-8 rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+              <select
+                aria-label="Queue Patient Sex"
+                value={qSex}
+                onChange={(e) => setQSex(e.target.value as PatientSex)}
+                className="col-span-1 sm:col-span-2 h-8 rounded border border-slate-300 bg-white px-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+              >
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+                <option value="Other">Other</option>
+              </select>
+              <select
+                aria-label="Queue Scan Template"
+                value={qTemplateId}
+                onChange={(e) => setQTemplateId(e.target.value)}
+                className="col-span-2 sm:col-span-3 h-8 rounded border border-slate-300 bg-white px-1.5 text-xs font-medium text-slate-900 focus:border-teal-600 focus:outline-none"
+              >
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.shortTitle}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={qRefBy}
+                onChange={(e) => setQRefBy(e.target.value)}
+                placeholder="Ref. By"
+                className="col-span-1 sm:col-span-2 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!qName.trim()}
+                className="col-span-1 sm:col-span-1 inline-flex h-8 items-center justify-center gap-1 rounded bg-teal-700 px-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-45 cursor-pointer"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span className="sm:hidden">Add</span>
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* List Body */}
         <div className="clinical-scroll flex-1 overflow-y-auto divide-y divide-slate-100">

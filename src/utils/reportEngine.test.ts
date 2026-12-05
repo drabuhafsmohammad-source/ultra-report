@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INITIAL_SCAN_TEMPLATES } from '../data/templates';
+import { searchDiseasesLocally } from './smartSearch';
 import {
   getVisibleOrgans,
   formatNormalSizeClause,
@@ -222,9 +223,9 @@ test('Whole Abdomen 2-Tier pathology library supports dynamic placeholders, unit
   const kidneys = wholeAbdomen.organs.find((o) => o.id === 'kidneys')!;
   const maleOrgans = getVisibleOrgans(wholeAbdomen, 'Male');
 
-  // Verify 2-tier separation on Liver (4 quick + 6 advanced)
+  // Verify 2-tier separation on Liver (4 quick + advanced library)
   assert.equal(liver.presets.filter((p) => p.tier === 'quick').length, 4);
-  assert.equal(liver.presets.filter((p) => p.tier === 'advanced').length, 6);
+  assert.ok(liver.presets.filter((p) => p.tier === 'advanced').length >= 6);
 
   // Verify CBD stone two-placeholder interpolation + unit deduplication
   const renderedCbd = renderOrganEntry(
@@ -500,7 +501,7 @@ test('Thyroid & Neck renders ACR TI-RADS nodule, Cervical Lymphadenopathy, and s
 
   assert.equal(thyroid.category, 'Small Parts & Superficial');
   assert.equal(rightLobe.presets.filter((p) => p.tier === 'quick').length, 4);
-  assert.equal(rightLobe.presets.filter((p) => p.tier === 'advanced').length, 4);
+  assert.ok(rightLobe.presets.filter((p) => p.tier === 'advanced').length >= 4);
 
   const renderedNodule = renderOrganEntry(
     thyroid.id,
@@ -746,7 +747,7 @@ test('Whole Abdomen with Pregnancy template combines abdominal & obstetric organ
   assert.ok(wap);
   assert.equal(wap.kind, 'whole_abdomen_pregnancy');
   assert.equal(wap.category, 'Obstetrics');
-  assert.equal(wap.organs.length, 11);
+  assert.equal(wap.organs.length, 12);
 
   const organs = getVisibleOrgans(wap, 'Female');
   const normalImp = generateAutoImpression({
@@ -1491,4 +1492,153 @@ test('Non-cephalic fetal presentation renders cleanly without forcing abnormal h
   });
   assert.equal(twinEntry.isAbnormal, false);
   assert.ok(twinEntry.classicText.includes('breech'));
+});
+
+test('Audit fixes: Calculous cholecystitis merge, Liver hepatomegaly+fatty merge, KUB PVR guard, Breast BI-RADS guard, 2-letter disease finder, and 4 new templates', () => {
+  const wa = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'whole_abdomen')!;
+  const liver = wa.organs.find((o) => o.id === 'liver')!;
+  const gb = wa.organs.find((o) => o.id === 'gall_bladder')!;
+  const kidneys = wa.organs.find((o) => o.id === 'kidneys')!;
+
+  // 1. Calculous chronic cholecystitis never prints both "well distended" and "contracted"
+  const calcChole = renderOrganEntry(wa.id, gb, {
+    status: 'abnormal',
+    measurement: '',
+    selectedPresets: [
+      { presetId: 'gb_stone', values: { count: 'multiple', size: '13' } },
+      { presetId: 'gb_chronic_cholecystitis', values: { size: '5' } },
+    ],
+    customFinding: '',
+    customImpression: '',
+  }, []);
+  assert.ok(calcChole.classicText.includes('Gallbladder is contracted'));
+  assert.ok(!calcChole.classicText.includes('well distended'));
+  assert.equal(calcChole.impressionItems.length, 1);
+  assert.equal(calcChole.impressionItems[0], 'Calculous chronic cholecystitis.');
+
+  // 2. Liver Hepatomegaly + Fatty Liver coexist and merge cleanly
+  const mergedLiverPresets = mergePresetWithConflicts(
+    [{ presetId: 'liver_fatty', values: { grade: 'Grade II', liverSize: 'normal in size' } }],
+    { presetId: 'liver_hepatomegaly', values: { size: '16.4' } },
+    liver.presets
+  );
+  assert.equal(mergedLiverPresets.length, 2);
+  const renderedMergedLiver = renderOrganEntry(wa.id, liver, {
+    status: 'abnormal',
+    measurement: '',
+    selectedPresets: mergedLiverPresets,
+    customFinding: '',
+    customImpression: '',
+  }, []);
+  assert.ok(renderedMergedLiver.classicText.includes('enlarged in size (span: 16.4 cm)'));
+  assert.ok(!renderedMergedLiver.classicText.includes('uniform echotexture'));
+  assert.equal(renderedMergedLiver.impressionItems[0], 'Hepatomegaly with Grade II fatty infiltration of the liver.');
+
+  // 3. Kidneys RPD Bilateral vs Right grammar
+  const bilatRpd = renderOrganEntry(wa.id, kidneys, {
+    status: 'abnormal',
+    measurement: '',
+    selectedPresets: [{ presetId: 'kid_rpd', values: { side: 'Bilateral', grade: 'Grade I', cmd: 'reduced' } }],
+    customFinding: '',
+    customImpression: '',
+  }, []);
+  assert.ok(bilatRpd.classicText.startsWith('Both kidneys show Grade I'));
+  assert.equal(bilatRpd.impressionItems[0], 'Bilateral Grade I renal parenchymal disease.');
+
+  // 4. KUB Normal Impression omits PVR phrase when post-void not measured, includes when measured
+  const kub = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'kub_pvr')!;
+  const kubOrgans = getVisibleOrgans(kub, 'Male');
+  const kubNoPvr = generateAutoImpression({
+    template: kub,
+    visibleOrgans: kubOrgans,
+    organStates: {},
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: emptyPreg,
+    scanDate: '2026-05-01',
+  });
+  assert.equal(kubNoPvr.formattedText, 'Normal sonographic study of KUB region.');
+
+  const kubWithPvr = generateAutoImpression({
+    template: kub,
+    visibleOrgans: kubOrgans,
+    organStates: {},
+    customPresets: [],
+    kubPvr: { preVoidMl: '320', postVoidMl: '20' },
+    pregnancy: emptyPreg,
+    scanDate: '2026-05-01',
+  });
+  assert.ok(kubWithPvr.formattedText.includes('insignificant post-void residual urine'));
+
+  // Left renal cyst typo fixed ("in the left kidney")
+  const lk = kub.organs.find((o) => o.id === 'left_kidney')!;
+  const lkCyst = renderOrganEntry(kub.id, lk, {
+    status: 'abnormal',
+    measurement: '',
+    selectedPresets: [{ presetId: 'lk_cyst', values: { size: '18' } }],
+    customFinding: '',
+    customImpression: '',
+  }, []);
+  assert.ok(lkCyst.classicText.includes('is seen in the left kidney'));
+
+  // 5. Breast BI-RADS guard prevents BI-RADS 1 contradiction on Malignant Mass
+  const breast = INITIAL_SCAN_TEMPLATES.find((t) => t.id === 'breast')!;
+  const brOrgans = getVisibleOrgans(breast, 'Female');
+  const brMaligImp = generateAutoImpression({
+    template: breast,
+    visibleOrgans: brOrgans,
+    organStates: {
+      br_parenchyma: {
+        status: 'abnormal',
+        measurement: '',
+        selectedPresets: [{ presetId: 'br_malignant', values: { side: 'Right', size: '24 x 28', clock: "10 o'clock" } }],
+        customFinding: '',
+        customImpression: '',
+      },
+    },
+    customPresets: [],
+    kubPvr: { preVoidMl: '', postVoidMl: '' },
+    pregnancy: emptyPreg,
+    breast: { side: 'Right Breast', birads: 'BI-RADS 1: Negative' },
+    scanDate: '2026-05-01',
+  });
+  assert.ok(!brMaligImp.formattedText.includes('BI-RADS 1: Negative'));
+  assert.ok(brMaligImp.formattedText.includes('ACR Assessment: BI-RADS 4: Suspicious.'));
+
+  // 6. 2-letter Disease Finder suggests current-template and cross-template diseases
+  const waFemaleOrgans = getVisibleOrgans(wa, 'Female');
+  const faSuggestions = searchDiseasesLocally({
+    rawQuery: 'fa',
+    activeTemplate: wa,
+    visibleOrgans: waFemaleOrgans,
+    allTemplates: INITIAL_SCAN_TEMPLATES,
+  });
+  assert.ok(faSuggestions.length > 0);
+  assert.equal(faSuggestions[0].preset.id, 'liver_fatty');
+
+  const asSuggestions = searchDiseasesLocally({
+    rawQuery: 'asc',
+    activeTemplate: wa,
+    visibleOrgans: waFemaleOrgans,
+    allTemplates: INITIAL_SCAN_TEMPLATES,
+  });
+  assert.ok(asSuggestions.some((s) => s.preset.id === 'perit_ascites' || s.preset.id === 'gb_ascariasis'));
+
+  // 7. All 4 new Scan Templates exist and render normal + abnormal impressions cleanly
+  for (const tplId of ['hbs', 'follicular_monitoring', 'obs_doppler_bpp', 'chest_pleura']) {
+    const tpl = INITIAL_SCAN_TEMPLATES.find((t) => t.id === tplId);
+    assert.ok(tpl, `Expected template ${tplId}`);
+    const vis = getVisibleOrgans(tpl, 'Female');
+    assert.ok(vis.length >= 2);
+    const norm = generateAutoImpression({
+      template: tpl,
+      visibleOrgans: vis,
+      organStates: {},
+      customPresets: [],
+      kubPvr: { preVoidMl: '', postVoidMl: '' },
+      pregnancy: { ...emptyPreg, bpdMm: '80', hcMm: '290', acMm: '275', flMm: '62' },
+      scanDate: '2026-05-01',
+    });
+    assert.equal(norm.isNormal, true);
+  }
 });

@@ -36,6 +36,7 @@ import {
   getMergedPresetsForOrgan,
   mergePresetWithConflicts,
 } from '../utils/reportEngine';
+import { getSruViabilityWarning } from '../utils/biometry';
 
 interface OrganFindingsEditorProps {
   templateId: string;
@@ -419,28 +420,41 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
       showConflictNotice(organ.id, removedLabels);
     }
 
-    onUpdateOrgan(organ.id, (prev) => {
-      const alreadySelected = prev.selectedPresets.some((p) => p.presetId === preset.id);
-      if (alreadySelected) {
+      onUpdateOrgan(organ.id, (prev) => {
+        const alreadySelected = prev.selectedPresets.some((p) => p.presetId === preset.id);
+        if (alreadySelected) {
+          return {
+            ...prev,
+            excluded: false,
+            status: 'abnormal',
+            selectedPresets: prev.selectedPresets.filter((p) => p.presetId !== preset.id),
+          };
+        }
         return {
           ...prev,
           excluded: false,
           status: 'abnormal',
-          selectedPresets: prev.selectedPresets.filter((p) => p.presetId !== preset.id),
+          selectedPresets: mergePresetWithConflicts(
+            prev.selectedPresets,
+            { presetId: preset.id, values: defaults },
+            allPresets
+          ),
         };
+      });
+
+      if (!exists) {
+        const firstTextField = (preset.fields ?? []).find((f) => f.type !== 'select');
+        if (firstTextField) {
+          window.setTimeout(() => {
+            const el = document.getElementById(`${organ.id}-${preset.id}-${firstTextField.key}`);
+            if (el instanceof HTMLInputElement) {
+              el.focus();
+              el.select();
+            }
+          }, 30);
+        }
       }
-      return {
-        ...prev,
-        excluded: false,
-        status: 'abnormal',
-        selectedPresets: mergePresetWithConflicts(
-          prev.selectedPresets,
-          { presetId: preset.id, values: defaults },
-          allPresets
-        ),
-      };
-    });
-  };
+    };
 
   const removePreset = (organId: string, presetId: string) => {
     onUpdateOrgan(organId, (prev) => ({
@@ -778,6 +792,27 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                 </div>
               </div>
 
+              {/* 1-Click Direct Preset Shortcuts when Normal (Zero-Toggle Speed Workflow) */}
+              {!isExcluded && !isAbnormal && quickPresets.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-8">
+                  {quickPresets.slice(0, 4).map((preset) => {
+                    const shortLabel = preset.label.replace(/\s*\([^)]*\)\s*$/, '').trim();
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => togglePreset(organ, preset)}
+                        title={`1-click add: ${preset.label}`}
+                        className="inline-flex items-center gap-0.5 rounded-md border border-slate-200/80 bg-slate-50/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:border-rose-300 hover:bg-rose-50/70 hover:text-rose-800 transition-colors cursor-pointer"
+                      >
+                        <Plus className="h-2.5 w-2.5 text-slate-400" aria-hidden="true" />
+                        <span>{shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Expanded Abnormal Workspace (Crisp 2-Tier Smart UI) */}
               {isAbnormal && (
                 <div className="mt-2.5 space-y-2 border-t border-rose-200/70 pt-2.5">
@@ -843,12 +878,17 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                   {state.selectedPresets.map((sp) => {
                     const preset = mergedPresets.find((p) => p.id === sp.presetId);
                     if (!preset || !preset.fields || preset.fields.length === 0) return null;
+                    const sruWarn = getSruViabilityWarning({
+                      presetId: preset.id,
+                      crlMm: sp.values.size || computedContext?.crl,
+                      msdMm: sp.values.size || computedContext?.msd,
+                    });
                     return (
-                      <div
-                        key={sp.presetId}
-                        data-testid={`preset-params-${preset.id}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-red-200/80"
-                      >
+                      <div key={sp.presetId} className="space-y-1.5">
+                        <div
+                          data-testid={`preset-params-${preset.id}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-red-200/80"
+                        >
                         <div className="flex flex-wrap items-center gap-2.5">
                           <span className="text-xs font-semibold text-slate-800 shrink-0">
                             {preset.label}:
@@ -923,6 +963,15 @@ export const OrganFindingsEditor: React.FC<OrganFindingsEditorProps> = ({
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
+                      </div>
+                      {sruWarn && (
+                        <div
+                          role="alert"
+                          className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900"
+                        >
+                          {sruWarn}
+                        </div>
+                      )}
                       </div>
                     );
                   })}

@@ -117,6 +117,7 @@ export function buildUnilateralKidneyPresets(side: 'Right' | 'Left'): AbnormalPr
       tier: 'advanced',
       rsnaKey: 'Focal Lesion',
       keywords: ['rcc', 'tumor', 'sol', 'renal cell'],
+      suggestedAdvice: ['Further evaluation with CT or MRI is advised.'],
       fields: [
         {
           key: 'size',
@@ -129,6 +130,68 @@ export function buildUnilateralKidneyPresets(side: 'Right' | 'Left'): AbnormalPr
       ],
       findingTemplate: `A heterogeneous focal mass lesion measuring {{size}} cm is noted in the ${sideLower} kidney.`,
       impressionTemplate: `${side} renal mass (CT evaluation advised)`,
+    },
+    {
+      id: `${prefix}_staghorn`,
+      label: 'Staghorn Calculus',
+      tier: 'advanced',
+      rsnaKey: 'Calculus',
+      keywords: ['staghorn', 'branched calculus', 'pelvicalyceal stone'],
+      suggestedAdvice: ['Correlate with renal function tests (RFT).', 'Urine R/M/E & C/S correlation is advised.'],
+      fields: [
+        { key: 'size', label: 'Span', placeholder: '34', unit: 'mm', type: 'text', defaultValue: '' },
+      ],
+      findingTemplate: `A large branched echogenic staghorn calculus measuring {{size}} mm with dense posterior acoustic shadowing is seen filling the ${sideLower} renal pelvicalyceal system.`,
+      impressionTemplate: `${side} staghorn renal calculus`,
+    },
+    {
+      id: `${prefix}_pyelo`,
+      label: 'Acute Pyelonephritis / Pyonephrosis',
+      tier: 'advanced',
+      rsnaKey: 'Parenchyma & PCS',
+      keywords: ['pyelonephritis', 'pyonephrosis', 'uti', 'infected kidney', 'debris'],
+      suggestedAdvice: ['Urine R/M/E & C/S correlation is advised.', 'Correlate with renal function tests (RFT).'],
+      fields: [
+        {
+          key: 'variant',
+          label: 'Type',
+          type: 'select',
+          options: ['edematous bulky parenchyma (acute pyelonephritis)', 'dilated PCS with internal echogenic debris (pyonephrosis)'],
+          defaultValue: 'edematous bulky parenchyma (acute pyelonephritis)',
+        },
+      ],
+      findingTemplate: `The ${sideLower} kidney shows {{variant}}.`,
+      impressionTemplate: `Features suggestive of ${sideLower} renal infection — {{variant}}`,
+    },
+    {
+      id: `${prefix}_adpkd`,
+      label: 'Polycystic Kidney Disease (ADPKD)',
+      tier: 'advanced',
+      rsnaKey: 'Parenchyma',
+      exclusiveGroup: `${prefix}_parenchyma`,
+      keywords: ['adpkd', 'pkd', 'polycystic kidney', 'multiple cysts'],
+      suggestedAdvice: ['Correlate with renal function tests (RFT).'],
+      findingTemplate: `The ${sideLower} kidney is enlarged and replaced by innumerable variable-sized anechoic cortical and medullary cysts distorting normal parenchyma.`,
+      impressionTemplate: `${side} polycystic kidney disease (ADPKD)`,
+    },
+    {
+      id: `${prefix}_duplex`,
+      label: 'Duplex Kidney / Bifid Renal Pelvis',
+      tier: 'advanced',
+      rsnaKey: 'Variant',
+      keywords: ['duplex', 'bifid pelvis', 'double collecting', 'horseshoe'],
+      findingTemplate: `The ${sideLower} kidney shows two separate central echogenic sinus complexes separated by a parenchymal bridge, consistent with duplex collecting system / bifid renal pelvis.`,
+      impressionTemplate: `${side} duplex renal collecting system`,
+    },
+    {
+      id: `${prefix}_post_neph`,
+      label: 'Post-Nephrectomy Status (Absent Kidney)',
+      tier: 'advanced',
+      rsnaKey: 'Status',
+      incompatibleWith: [`${prefix}_rpd`, `${prefix}_aml`, `${prefix}_hun`, `${prefix}_contracted`, `${prefix}_mass`, `${prefix}_staghorn`, `${prefix}_pyelo`, `${prefix}_adpkd`],
+      keywords: ['nephrectomy', 'absent kidney', 'solitary kidney', 'operated'],
+      findingTemplate: `The ${sideLower} kidney is not visualized in the renal fossa (consistent with post-nephrectomy status).`,
+      impressionTemplate: `${side} post-nephrectomy status`,
     },
   ];
 }
@@ -154,7 +217,7 @@ export function buildBladderDiverticulumPreset(
       },
       {
         key: 'size',
-        label: 'Diverticulum',
+        label: 'Diverticulum / Wall',
         placeholder: '22',
         unit: 'mm',
         type: 'text',
@@ -162,7 +225,7 @@ export function buildBladderDiverticulumPreset(
       },
     ],
     findingTemplate:
-      'Urinary bladder shows diffusely thickened, {variant} (measuring {size} mm), suggestive of chronic bladder outlet obstruction.',
+      'Urinary bladder shows diffusely thickened, {variant}{diverticulumDetail}, suggestive of chronic bladder outlet obstruction.',
     impressionTemplate: 'Trabeculated urinary bladder (rule out bladder outlet obstruction).',
   };
 }
@@ -260,6 +323,45 @@ export function buildBladderParityPresets(
       impressionTemplate: 'Urinary bladder mass (cystoscopy advised).',
     },
     buildBladderDiverticulumPreset(prefix, foleyId),
+    {
+      id: `${prefix}_clots`,
+      label: 'Intraluminal Blood Clots / Hematoma',
+      tier: 'advanced',
+      rsnaKey: 'Lumen',
+      incompatibleWith: [foleyId],
+      keywords: ['hematuria', 'clot retention', 'blood clot', 'echogenic mass'],
+      fields: [{ key: 'size', label: 'Size', placeholder: '28', unit: 'mm', type: 'text', defaultValue: '' }],
+      findingTemplate:
+        'Mobile, avascular heterogeneous echogenic blood clots (measuring up to {size} mm) are seen within the urinary bladder lumen.',
+      impressionTemplate: 'Intraluminal urinary bladder blood clots.',
+    },
+    {
+      id: `${prefix}_ureterocele`,
+      label: 'Ureterocele',
+      tier: 'advanced',
+      rsnaKey: 'VUJ / Trigone',
+      incompatibleWith: [foleyId],
+      keywords: ['cobra head', 'ureterocele', 'vuj cyst'],
+      fields: [
+        { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left', 'Bilateral'], defaultValue: 'Right' },
+        { key: 'size', label: 'Size', placeholder: '14', unit: 'mm', type: 'text', defaultValue: '' },
+      ],
+      findingTemplate:
+        'A thin-walled cystic dilatation ({size} mm) of the intravesical distal ureter is seen at the {side} vesicoureteric junction, consistent with ureterocele.',
+      impressionTemplate: '{side} ureterocele.',
+    },
+    {
+      id: `${prefix}_retention`,
+      label: 'Overdistended Bladder / Urinary Retention',
+      tier: 'advanced',
+      rsnaKey: 'Volume',
+      incompatibleWith: [foleyId],
+      keywords: ['acute retention', 'neurogenic bladder', 'overdistended'],
+      fields: [{ key: 'vol', label: 'Volume', placeholder: '750', unit: 'ml', type: 'text', defaultValue: '' }],
+      findingTemplate:
+        'Urinary bladder is grossly overdistended reaching the umbilical/suprapubic level (estimated volume {vol} ml), suggestive of urinary retention.',
+      impressionTemplate: 'Grossly overdistended urinary bladder (urinary retention).',
+    },
     {
       id: foleyId,
       label: "Foley's Catheter In-Situ",
@@ -532,6 +634,70 @@ export function buildUterusExtraPresets(
         'Endometrial cavity is distended (AP: {size} mm) with {collectionType}.',
       impressionTemplate: 'Endometrial cavity distension — {collectionType}.',
     },
+    {
+      id: `${prefix}_multi_fibroid`,
+      label: 'Multiple Uterine Fibroids',
+      tier: 'quick',
+      rsnaKey: 'Myometrium',
+      keywords: ['multiple myomas', 'fibroids', 'leiomyomas', 'multinodular uterus'],
+      incompatibleWith: [postHystId],
+      fields: [
+        {
+          key: 'type',
+          label: 'Predominant',
+          type: 'select',
+          options: ['intramural', 'intramural and subserosal', 'intramural and submucosal'],
+          defaultValue: 'intramural',
+        },
+        {
+          key: 'size',
+          label: 'Largest',
+          placeholder: '4.2',
+          unit: 'cm',
+          type: 'text',
+          defaultValue: '',
+        },
+      ],
+      findingTemplate:
+        'Uterus is bulky with heterogeneous nodular contour showing multiple hypoechoic {type} fibroids (largest measuring {size} cm).',
+      impressionTemplate: 'Multiple uterine fibroids (largest {size} cm).',
+    },
+    {
+      id: `${prefix}_atrophic`,
+      label: 'Small Atrophic (Postmenopausal) Uterus',
+      tier: 'advanced',
+      rsnaKey: 'Size',
+      keywords: ['senile', 'atrophic', 'postmenopausal', 'small uterus'],
+      incompatibleWith: [postHystId],
+      fields: [{ key: 'size', label: 'Size', placeholder: '4.6 x 2.2', unit: 'cm', type: 'text', defaultValue: '' }],
+      findingTemplate:
+        'Uterus is small and involuted (measuring {size} cm) with thin linear endometrial echo (< 4 mm), consistent with postmenopausal status.',
+      impressionTemplate: 'Postmenopausal / senile atrophic uterus.',
+    },
+    {
+      id: `${prefix}_cx_mass`,
+      label: 'Bulky Heterogeneous Cervix / Cervical Mass',
+      tier: 'advanced',
+      rsnaKey: 'Cervix',
+      keywords: ['ca cervix', 'cervical mass', 'cervical growth', 'cervicitis'],
+      incompatibleWith: [postHystId],
+      suggestedAdvice: ['Clinical correlation is advised.', 'Further evaluation with CT or MRI is advised.'],
+      fields: [{ key: 'size', label: 'Size', placeholder: '3.6 x 3.1', unit: 'cm', type: 'text', defaultValue: '' }],
+      findingTemplate:
+        'Uterine cervix is bulky and irregular with a heterogeneous hypoechoic mass lesion measuring {size} cm.',
+      impressionTemplate: 'Suspicious cervical mass lesion (per speculum examination, biopsy & MRI pelvis advised).',
+    },
+    {
+      id: `${prefix}_pid`,
+      label: 'Pelvic Inflammatory Disease (PID)',
+      tier: 'advanced',
+      rsnaKey: 'Pelvis & Adnexa',
+      keywords: ['pid', 'endometritis', 'salpingitis', 'pelvic tenderness'],
+      incompatibleWith: [postHystId],
+      findingTemplate:
+        'Uterus appears mildly bulky and tender with indistinct endometrial-myometrial interface, bilateral adnexal congestion, and minimal turbid free fluid in the Pouch of Douglas.',
+      impressionTemplate: 'Features suggestive of pelvic inflammatory disease (PID).',
+    },
   ];
 
   if (options.includePostHyst) {
@@ -575,6 +741,7 @@ export function buildOvaryAdnexaExtraPresets(
         label: 'Hemorrhagic Ovarian Cyst',
         tier: 'advanced',
         rsnaKey: 'Ovaries',
+        exclusiveGroup: `${prefix}_cyst_kind`,
         keywords: ['fishnet', 'reticular', 'corpus luteum'],
         fields: [
           {
@@ -594,6 +761,7 @@ export function buildOvaryAdnexaExtraPresets(
         label: 'Endometrioma (Chocolate Cyst)',
         tier: 'advanced',
         rsnaKey: 'Ovaries',
+        exclusiveGroup: `${prefix}_cyst_kind`,
         keywords: ['chocolate', 'ground glass', 'endometriosis'],
         fields: [
           {
@@ -721,6 +889,41 @@ export function buildOvaryAdnexaExtraPresets(
       impressionTemplate: isPaired
         ? '{side} post-oophorectomy status.'
         : `${sideLabel} post-oophorectomy status.`,
+    },
+    {
+      id: `${prefix}_follicle`,
+      label: 'Dominant Ovarian Follicle (Physiological)',
+      tier: 'advanced',
+      rsnaKey: 'Ovaries',
+      keywords: ['dominant follicle', 'ovulation', 'physiological cyst', 'maturing follicle'],
+      fields: [
+        ...(isPaired ? [{ ...sideField, options: ['Right', 'Left'] }] : []),
+        { key: 'size', label: 'Diameter', placeholder: '19', unit: 'mm', type: 'text', defaultValue: '' },
+      ],
+      findingTemplate: isPaired
+        ? 'A smooth, thin-walled anechoic dominant follicle measuring {size} mm is seen in the {side} ovary.'
+        : `A smooth, thin-walled anechoic dominant follicle measuring {size} mm is seen in the ${sideLower} ovary.`,
+      impressionTemplate: isPaired
+        ? '{side} dominant ovarian follicle ({size} mm — physiological).'
+        : `${sideLabel} dominant ovarian follicle ({size} mm — physiological).`,
+    },
+    {
+      id: `${prefix}_complex_mass`,
+      label: 'Complex / Multilocular Ovarian Cystadenoma',
+      tier: 'advanced',
+      rsnaKey: 'Ovaries',
+      keywords: ['cystadenoma', 'multilocular', 'septated cyst', 'orads', 'malignant ovarian'],
+      suggestedAdvice: ['Further evaluation with CT or MRI is advised.'],
+      fields: [
+        ...(isPaired ? [sideField] : []),
+        { key: 'size', label: 'Size', placeholder: '7.4 x 5.8', unit: 'cm', type: 'text', defaultValue: '' },
+      ],
+      findingTemplate: isPaired
+        ? 'A large multilocular septated cystic lesion measuring {size} cm with internal echoes / papillary projections is noted in the {side} adnexa.'
+        : `A large multilocular septated cystic lesion measuring {size} cm with internal echoes / papillary projections is noted in the ${sideLower} adnexa.`,
+      impressionTemplate: isPaired
+        ? 'Complex {side} ovarian cystic mass (correlate with CA-125 & pelvic MRI).'
+        : `Complex ${sideLower} ovarian cystic mass (correlate with CA-125 & pelvic MRI).`,
     }
   );
 
@@ -756,26 +959,81 @@ export function buildPelvicPeritoneumExtraPresets(
     });
   }
 
-  presets.push({
-    id: `${prefix}_pelvic_abscess`,
-    label: 'Pelvic Abscess / Collection',
-    tier: 'advanced',
-    rsnaKey: organId === 'peritoneum' ? 'Pelvis / POD' : 'POD',
-    keywords: ['abscess', 'collection', 'appendicular lump', 'pod collection'],
-    fields: [
-      {
-        key: 'size',
-        label: 'Size',
-        placeholder: '4.5',
-        unit: 'cm',
-        type: 'text',
-        defaultValue: '',
-      },
-    ],
-    findingTemplate:
-      'A thick-walled loculated fluid collection with internal echoes and debris measuring {size} cm is noted in the pelvis / Pouch of Douglas, suggestive of pelvic abscess.',
-    impressionTemplate: 'Pelvic collection / abscess (clinical correlation advised).',
-  });
+  presets.push(
+    {
+      id: `${prefix}_pelvic_abscess`,
+      label: 'Pelvic Abscess / Collection',
+      tier: 'advanced',
+      rsnaKey: organId === 'peritoneum' ? 'Pelvis / POD' : 'POD',
+      keywords: ['abscess', 'collection', 'pod collection'],
+      fields: [
+        {
+          key: 'size',
+          label: 'Size',
+          placeholder: '4.5',
+          unit: 'cm',
+          type: 'text',
+          defaultValue: '',
+        },
+      ],
+      findingTemplate:
+        'A thick-walled loculated fluid collection with internal echoes and debris measuring {size} cm is noted in the pelvis / Pouch of Douglas, suggestive of pelvic abscess.',
+      impressionTemplate: 'Pelvic collection / abscess (clinical correlation advised).',
+    },
+    {
+      id: `${prefix}_appendicular_lump`,
+      label: 'Appendicular Lump / Mass',
+      tier: 'quick',
+      rsnaKey: 'RIF / Bowel',
+      keywords: ['appendicular lump', 'appendicular mass', 'rif mass', 'phlegmon'],
+      fields: [
+        { key: 'size', label: 'Size', placeholder: '4.8 x 3.6', unit: 'cm', type: 'text', defaultValue: '' },
+      ],
+      findingTemplate:
+        'An ill-defined heterogeneous inflammatory mass measuring {size} cm composed of adherent bowel loops, echogenic omentum, and minimal fluid is noted in the right iliac fossa, suggestive of appendicular lump.',
+      impressionTemplate: 'Appendicular lump in right iliac fossa (clinical & surgical correlation advised).',
+    },
+    {
+      id: `${prefix}_intussusception`,
+      label: 'Intussusception (Target / Pseudokidney Sign)',
+      tier: 'advanced',
+      rsnaKey: 'Bowel',
+      keywords: ['intussusception', 'target sign', 'doughnut sign', 'pseudokidney', 'ileocolic'],
+      fields: [
+        { key: 'size', label: 'Diameter', placeholder: '2.8', unit: 'cm', type: 'text', defaultValue: '' },
+      ],
+      findingTemplate:
+        "A concentric alternating hyperechoic and hypoechoic bowel-within-bowel lesion ('target' / 'pseudokidney' sign, outer diameter {size} cm) is seen in the right abdomen, consistent with ileocolic intussusception.",
+      impressionTemplate: 'Features consistent with intussusception (urgent pediatric/surgical evaluation advised).',
+    },
+    {
+      id: `${prefix}_bowel_obstruction`,
+      label: 'Intestinal Obstruction (Dilated Bowel Loops)',
+      tier: 'advanced',
+      rsnaKey: 'Bowel',
+      keywords: ['saio', 'intestinal obstruction', 'dilated bowel', 'ileus', 'to and fro'],
+      fields: [
+        { key: 'size', label: 'Caliber', placeholder: '32', unit: 'mm', type: 'text', defaultValue: '' },
+        { key: 'motility', label: 'Peristalsis', type: 'select', options: ['exaggerated to-and-fro', 'sluggish / absent'], defaultValue: 'exaggerated to-and-fro' },
+      ],
+      findingTemplate:
+        'Multiple fluid-filled dilated small bowel loops (max caliber {size} mm) showing {motility} peristalsis are noted.',
+      impressionTemplate: 'Dilated small bowel loops — suggestive of intestinal obstruction (erect abdominal X-ray / CT advised).',
+    },
+    {
+      id: `${prefix}_ic_thickening`,
+      label: 'Ileocecal Wall Thickening (Colitis / IC TB)',
+      tier: 'advanced',
+      rsnaKey: 'Bowel / RIF',
+      keywords: ['ileocecal', 'ic tb', 'colitis', 'crohn', 'bowel wall thickening', 'typhlitis'],
+      fields: [
+        { key: 'size', label: 'Wall', placeholder: '7.5', unit: 'mm', type: 'text', defaultValue: '' },
+      ],
+      findingTemplate:
+        'Circumferential mural thickening ({size} mm) of the terminal ileum and cecum is noted with surrounding echogenic fat and enlarged regional mesenteric lymph nodes.',
+      impressionTemplate: 'Ileocecal bowel wall thickening with mesenteric lymphadenopathy (rule out infective colitis / ileocecal TB).',
+    }
+  );
 
   return presets;
 }

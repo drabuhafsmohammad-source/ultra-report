@@ -127,9 +127,13 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
     settings.print.fitToOnePage,
   ]);
 
+  const hasKubFoley =
+    draft.organs.kub_bladder?.status === 'abnormal' &&
+    draft.organs.kub_bladder.selectedPresets.some((p) => p.presetId === 'kub_foley');
+
   const pvrResult = useMemo(
-    () => (template.kind === 'kub' ? calculatePvr(draft.kubPvr) : null),
-    [template.kind, draft.kubPvr]
+    () => (template.kind === 'kub' && !hasKubFoley ? calculatePvr(draft.kubPvr) : null),
+    [template.kind, hasKubFoley, draft.kubPvr]
   );
 
   const isSecondThirdObs =
@@ -695,6 +699,15 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                           <span>
                             <strong className="font-sans text-slate-800">EFW:</strong>{' '}
                             {pregResult.efwFormatted}
+                            {pregResult.efwPercentile !== null
+                              ? ` [${pregResult.efwPercentile}th pct]`
+                              : ''}
+                          </span>
+                        )}
+                        {isSecondThirdObs && pregResult.expectedGaByPrevScanFormatted && (
+                          <span>
+                            <strong className="font-sans text-slate-800">Expected GA (Prev. USG):</strong>{' '}
+                            {pregResult.expectedGaByPrevScanFormatted}
                           </span>
                         )}
                         {isSecondThirdObs && draft.pregnancy.afiCm && (
@@ -932,7 +945,7 @@ export const A4PrintPreview: React.FC<A4PrintPreviewProps> = ({
                       hasAbnormalFindings ? 'text-red-950' : 'text-slate-950'
                     }`}
                   >
-                    Impression
+                    {settings.print.impressionHeading || 'Impression'}
                   </div>
                   <div className="space-y-0.5 font-bold text-slate-950">
                     {impressionLines.map((line, idx) => (

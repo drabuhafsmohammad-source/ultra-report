@@ -847,6 +847,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="h-4 w-4 accent-teal-700"
                   />
                 </label>
+                <div className="flex items-center justify-between gap-3 text-xs text-slate-700">
+                  <span>Conclusion Section Heading on Printed Report</span>
+                  <select
+                    aria-label="Conclusion Section Heading"
+                    value={settings.print.impressionHeading || 'Impression'}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        print: {
+                          ...settings.print,
+                          impressionHeading: e.target.value as 'Impression' | 'Comments' | 'Opinion',
+                        },
+                      })
+                    }
+                    className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 focus:border-teal-600 focus:outline-none"
+                  >
+                    <option value="Impression">IMPRESSION</option>
+                    <option value="Comments">COMMENTS</option>
+                    <option value="Opinion">OPINION</option>
+                  </select>
+                </div>
                 <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
                   <span>Show Phone Field in Form &amp; Header</span>
                   <input

@@ -53,6 +53,7 @@ const EARLY_EDD_MODES: Array<{ value: EddMode; label: string }> = [
 
 const SECOND_THIRD_EDD_MODES: Array<{ value: EddMode; label: string }> = [
   { value: 'auto', label: 'Auto Guideline' },
+  { value: 'prev_scan', label: 'Previous Early Scan' },
   { value: 'bpd', label: 'Only BPD' },
   { value: 'fl', label: 'Only FL' },
   { value: 'lmp', label: 'LMP Based' },
@@ -1638,6 +1639,91 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
           </div>
         )}
 
+        {/* Previous Early Scan -> Expected GA Today & Growth Comparison Calculator (2nd/3rd Trimester) */}
+        {!isEarly && (
+          <div className="rounded-md border border-indigo-200/80 bg-indigo-50/40 p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-indigo-950">
+                Previous Early USG Reference (Optional — Auto-computes Expected GA Today &amp; Growth Lag)
+              </span>
+              {bio.expectedGaByPrevScanFormatted && (
+                <span className="font-mono-tabular font-bold text-indigo-800">
+                  Expected Today: {bio.expectedGaByPrevScanFormatted} · Assigned EDD: {bio.assignedEddByPrevScanDisplay}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-12 gap-2 items-end">
+              <div className="col-span-3 sm:col-span-5">
+                <label htmlFor="prev-scan-date" className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  Prev. Scan Date
+                </label>
+                <input
+                  id="prev-scan-date"
+                  type="date"
+                  value={pregnancy.prevScanDate || ''}
+                  onChange={(e) => onChangePregnancy({ prevScanDate: e.target.value })}
+                  className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
+                />
+              </div>
+              <div className="col-span-1 sm:col-span-2">
+                <label htmlFor="prev-scan-wks" className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  Prev. Wks
+                </label>
+                <input
+                  id="prev-scan-wks"
+                  type="number"
+                  min={4}
+                  max={40}
+                  value={pregnancy.prevScanGaWeeks || ''}
+                  onChange={(e) => onChangePregnancy({ prevScanGaWeeks: e.target.value })}
+                  placeholder="9"
+                  className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
+                />
+              </div>
+              <div className="col-span-1 sm:col-span-2">
+                <label htmlFor="prev-scan-days" className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  Prev. Days
+                </label>
+                <input
+                  id="prev-scan-days"
+                  type="number"
+                  min={0}
+                  max={6}
+                  value={pregnancy.prevScanGaDays || ''}
+                  onChange={(e) => onChangePregnancy({ prevScanGaDays: e.target.value })}
+                  placeholder="2"
+                  className="h-7.5 w-full rounded border border-slate-300 bg-white px-2 text-xs font-mono-tabular text-slate-900 focus:border-indigo-600 focus:outline-none"
+                />
+              </div>
+              <div className="col-span-1 sm:col-span-3">
+                {bio.growthLagDays !== null && Math.abs(bio.growthLagDays) >= 14 ? (
+                  <div
+                    className={`rounded px-2 py-1 text-[10.5px] font-semibold leading-tight ${
+                      bio.growthLagDays >= 14
+                        ? 'bg-rose-100 text-rose-900 ring-1 ring-rose-300'
+                        : 'bg-amber-100 text-amber-900 ring-1 ring-amber-300'
+                    }`}
+                  >
+                    {bio.growthLagDays >= 14
+                      ? `Lags by ${bio.growthLagDays}d (Rule out FGR)`
+                      : `Ahead by ${Math.abs(bio.growthLagDays)}d (LGA?)`}
+                  </div>
+                ) : bio.expectedGaByPrevScanFormatted ? (
+                  <button
+                    type="button"
+                    onClick={() => onChangePregnancy({ eddMode: 'prev_scan' })}
+                    className="h-7.5 w-full rounded bg-indigo-600 px-2 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+                  >
+                    {pregnancy.eddMode === 'prev_scan' ? 'Using Assigned EDD' : 'Use Assigned EDD'}
+                  </button>
+                ) : (
+                  <div className="text-[11px] text-slate-500 pb-1">Enter 1st trim. report</div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Manual Override Fields */}
         {pregnancy.eddMode === 'manual' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-md border border-amber-200 bg-amber-50/60 p-2.5">
@@ -1730,6 +1816,24 @@ export const SpecializedScanPanels: React.FC<SpecializedScanPanelsProps> = ({
                     ? `${twinBio.efwDiscordancePercent}%`
                     : '—'
                   : bio.efwFormatted || '—'}
+              {!isEarly && !isTwin && bio.efwPercentile !== null && (
+                <span
+                  className={`ml-1.5 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    bio.efwGrowthCategory === 'sga'
+                      ? 'bg-rose-100 text-rose-800 ring-1 ring-rose-300'
+                      : bio.efwGrowthCategory === 'lga'
+                        ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
+                        : 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200'
+                  }`}
+                >
+                  {bio.efwPercentile}th pct ·{' '}
+                  {bio.efwGrowthCategory === 'sga'
+                    ? 'SGA (<10th)'
+                    : bio.efwGrowthCategory === 'lga'
+                      ? 'LGA (>90th)'
+                      : 'AGA'}
+                </span>
+              )}
             </div>
           </div>
         </div>

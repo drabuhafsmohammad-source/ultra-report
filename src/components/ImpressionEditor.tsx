@@ -10,6 +10,7 @@ interface ImpressionEditorProps {
   onChangeFindingsManualOverride: (val: string | null) => void;
   generatedFindingsPlainText: string;
   adviceList: string[];
+  recommendedAdvice?: string[];
   onToggleAdvice: (chip: string) => void;
   customAdvice: string;
   onChangeCustomAdvice: (val: string) => void;
@@ -25,6 +26,7 @@ export const ImpressionEditor: React.FC<ImpressionEditorProps> = ({
   onChangeFindingsManualOverride,
   generatedFindingsPlainText,
   adviceList,
+  recommendedAdvice = [],
   onToggleAdvice,
   customAdvice,
   onChangeCustomAdvice,
@@ -207,6 +209,25 @@ export const ImpressionEditor: React.FC<ImpressionEditorProps> = ({
               )}
             </div>
           </div>
+
+          {recommendedAdvice.filter((a) => !adviceList.includes(a)).length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-teal-800">Suggested:</span>
+              {recommendedAdvice
+                .filter((a) => !adviceList.includes(a))
+                .map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onClick={() => onToggleAdvice(sug)}
+                    className="inline-flex items-center gap-1 rounded-md border border-dashed border-teal-400 bg-teal-50/70 px-2 py-0.5 text-[11px] font-medium text-teal-900 hover:bg-teal-100 cursor-pointer"
+                  >
+                    <Plus className="h-2.5 w-2.5 text-teal-700" aria-hidden="true" />
+                    <span>{sug}</span>
+                  </button>
+                ))}
+            </div>
+          )}
 
           {adviceList.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">

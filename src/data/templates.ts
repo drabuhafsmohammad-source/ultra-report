@@ -8,6 +8,7 @@ import {
   buildUnilateralKidneyPresets,
   buildUterusExtraPresets,
 } from './sharedPathologies';
+import { buildExtraHighDemandTemplates } from './extraTemplates';
 
 export const QUICK_ADVICE_CHIPS: string[] = [
   'Clinical correlation is advised.',
@@ -50,15 +51,23 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Fatty Liver (Gr-I / II / III)',
             tier: 'quick',
             rsnaKey: 'Parenchyma',
-            exclusiveGroup: 'liver_diffuse',
+            exclusiveGroup: 'liver_parenchyma',
             keywords: ['steatosis', 'fatty infiltration', 'nafld'],
             fields: [
               {
                 key: 'liverSize',
                 label: 'Size',
                 type: 'select',
-                options: ['normal in size', 'mildly enlarged'],
+                options: ['normal in size', 'mildly enlarged', 'enlarged'],
                 defaultValue: 'normal in size',
+              },
+              {
+                key: 'span',
+                label: 'Span',
+                placeholder: '15.8',
+                unit: 'cm',
+                type: 'text',
+                defaultValue: '',
               },
               {
                 key: 'grade',
@@ -69,15 +78,15 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               },
             ],
             findingTemplate:
-              'Liver is {liverSize} and shows {gradeDescription}',
-            impressionTemplate: '{grade} fatty infiltration of the liver.',
+              'Liver is {liverSizePhrase} and shows {gradeDescription}',
+            impressionTemplate: '{fattyImpression}',
           },
           {
             id: 'liver_hepatomegaly',
             label: 'Hepatomegaly',
             tier: 'quick',
             rsnaKey: 'Size',
-            exclusiveGroup: 'liver_diffuse',
+            incompatibleWith: ['liver_cld'],
             keywords: ['enlarged liver', 'span'],
             fields: [
               {
@@ -98,7 +107,8 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Coarse Echotexture / CLD',
             tier: 'quick',
             rsnaKey: 'Parenchyma',
-            exclusiveGroup: 'liver_diffuse',
+            exclusiveGroup: 'liver_parenchyma',
+            incompatibleWith: ['liver_hepatomegaly'],
             keywords: ['cirrhosis', 'chronic liver disease', 'nodular'],
             findingTemplate:
               'Liver shows coarse, heterogeneous echotexture with irregular nodular margins.',
@@ -293,6 +303,46 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               '{grade} dilatation of the intrahepatic biliary radicles (IHBR) is noted.',
             impressionTemplate: 'Intrahepatic biliary dilatation.',
           },
+          {
+            id: 'liver_hepatitis',
+            label: 'Acute Hepatitis (Starry-Sky)',
+            tier: 'advanced',
+            rsnaKey: 'Parenchyma',
+            exclusiveGroup: 'liver_parenchyma',
+            keywords: ['hepatitis', 'viral hepatitis', 'starry sky', 'periportal cuffing', 'jaundice'],
+            suggestedAdvice: ['Correlate with LFT and fasting lipid profile.'],
+            findingTemplate:
+              "Liver is mildly enlarged with diffusely decreased parenchymal echogenicity and prominent echogenic periportal triads ('starry-sky' appearance).",
+            impressionTemplate: 'Features suggestive of acute hepatitis (correlate clinically & with LFT).',
+          },
+          {
+            id: 'liver_fatty_sparing',
+            label: 'Fatty Liver with Focal Sparing',
+            tier: 'advanced',
+            rsnaKey: 'Parenchyma',
+            exclusiveGroup: 'liver_parenchyma',
+            keywords: ['focal sparing', 'geographic', 'steatosis sparing'],
+            fields: [
+              { key: 'site', label: 'Sparing Site', type: 'select', options: ['gallbladder fossa', 'porta hepatis', 'segment IV'], defaultValue: 'gallbladder fossa' },
+            ],
+            findingTemplate:
+              'Liver shows diffuse fatty infiltration with a geographic hypoechoic area of focal fatty sparing adjacent to the {site} without mass effect.',
+            impressionTemplate: 'Diffuse hepatic steatosis with focal fatty sparing.',
+          },
+          {
+            id: 'liver_metastases',
+            label: 'Multiple Hepatic Metastases',
+            tier: 'advanced',
+            rsnaKey: 'Focal Lesions',
+            keywords: ['metastasis', 'metastases', 'secondaries', 'target lesion', 'bulls eye'],
+            suggestedAdvice: ['Further evaluation with CT or MRI is advised.'],
+            fields: [
+              { key: 'size', label: 'Largest', placeholder: '3.2', unit: 'cm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              "Multiple variable-sized rounded hypoechoic and targetoid ('bull's-eye') focal lesions (largest measuring {size} cm) are scattered in both lobes of the liver.",
+            impressionTemplate: 'Multiple hepatic space-occupying lesions — suspicious for metastases (triphasic CT advised).',
+          },
         ],
       },
       {
@@ -462,6 +512,62 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate:
               '{extent} GB wall thickening with comet-tail reverberation artifacts.',
             impressionTemplate: 'Gallbladder adenomyomatosis.',
+          },
+          {
+            id: 'gb_wall_edema',
+            label: 'Edematous GB Wall (Dengue / Reactive)',
+            tier: 'advanced',
+            rsnaKey: 'Wall',
+            exclusiveGroup: 'gb_cholecystitis',
+            incompatibleWith: ['gb_post_chole'],
+            keywords: ['dengue', 'plasma leakage', 'honeycomb', 'reactive gb wall', 'acalculous edema'],
+            fields: [
+              { key: 'size', label: 'Wall', placeholder: '6.5', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              "Gallbladder is partially contracted with symmetrical edematous 'honeycomb' wall thickening ({size} mm) and clear lumen without calculus (reactive / plasma leakage).",
+            impressionTemplate: 'Acalculous edematous gallbladder wall thickening (correlate clinically — e.g. viral fever / dengue / hepatitis).',
+          },
+          {
+            id: 'gb_cbd_dilated',
+            label: 'CBD Dilatation (No Visible Stone)',
+            tier: 'advanced',
+            rsnaKey: 'CBD',
+            keywords: ['dilated cbd', 'obstructive jaundice', 'stricture', 'mrcp'],
+            fields: [
+              { key: 'size', label: 'CBD', placeholder: '9.5', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Common bile duct (CBD) is dilated measuring {size} mm without definite intraluminal calculus visualized in the accessible segment.',
+            impressionTemplate: 'Dilated common bile duct ({size} mm — MRCP evaluation advised).',
+          },
+          {
+            id: 'gb_ascariasis',
+            label: 'Biliary Ascariasis',
+            tier: 'advanced',
+            rsnaKey: 'Biliary Lumen',
+            keywords: ['worm', 'ascaris', 'biliary ascariasis', 'tubular echogenic'],
+            fields: [
+              { key: 'loc', label: 'Site', type: 'select', options: ['common bile duct (CBD)', 'gallbladder'], defaultValue: 'common bile duct (CBD)' },
+            ],
+            findingTemplate:
+              'A long, linear, non-shadowing parallel echogenic tubular structure is visualized within the {loc}, suggestive of biliary ascariasis.',
+            impressionTemplate: 'Biliary ascariasis ({loc}).',
+          },
+          {
+            id: 'gb_mass',
+            label: 'Gallbladder Mass (Suspected Ca GB)',
+            tier: 'advanced',
+            rsnaKey: 'Mass Lesion',
+            incompatibleWith: ['gb_post_chole'],
+            keywords: ['ca gb', 'gallbladder cancer', 'carcinoma', 'gb growth'],
+            suggestedAdvice: ['Further evaluation with CT or MRI is advised.'],
+            fields: [
+              { key: 'size', label: 'Size', placeholder: '3.8 x 2.6', unit: 'cm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'An irregular heterogeneous intraluminal soft tissue mass measuring {size} cm with focal wall infiltration is seen in the gallbladder.',
+            impressionTemplate: 'Gallbladder mass lesion — suspicious for neoplasm (CECT abdomen advised).',
           },
           {
             id: 'gb_post_chole',
@@ -801,8 +907,8 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               },
             ],
             findingTemplate:
-              '{side} kidney shows {grade} increased cortical echogenicity with {cmd} corticomedullary differentiation.',
-            impressionTemplate: '{grade} renal parenchymal disease.',
+              '{rpdSubject} {grade} increased cortical echogenicity with {cmd} corticomedullary differentiation.',
+            impressionTemplate: '{rpdImpression}.',
           },
           // Tier 2: Advanced Dropdown (+ More)
           {
@@ -879,12 +985,12 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
                 key: 'side',
                 label: 'Side',
                 type: 'select',
-                options: ['Right', 'Left', 'Bilateral'],
+                options: ['Right', 'Left'],
                 defaultValue: 'Right',
               },
             ],
             findingTemplate:
-              'The {side} renal fossa is empty; the {side} kidney is located in the pelvic or iliac region.',
+              'The {sideLower} renal fossa is empty; the {sideLower} kidney is located in the pelvic or iliac region.',
             impressionTemplate: '{side} ectopic kidney.',
           },
           {
@@ -922,6 +1028,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             tier: 'advanced',
             rsnaKey: 'Focal Lesion',
             keywords: ['rcc', 'tumor', 'sol', 'renal cell'],
+            suggestedAdvice: ['Further evaluation with CT or MRI is advised.'],
             fields: [
               {
                 key: 'side',
@@ -942,6 +1049,93 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate:
               'A heterogeneous focal mass lesion measuring {size} cm is noted in the {side} kidney.',
             impressionTemplate: '{side} renal mass (CT evaluation advised).',
+          },
+          {
+            id: 'kid_ureteric_stone',
+            label: 'Ureteric / VUJ Calculus',
+            tier: 'quick',
+            rsnaKey: 'Ureter & Collecting System',
+            keywords: ['vuj stone', 'ureteric stone', 'ureteral calculus', 'hydroureter', 'colic'],
+            suggestedAdvice: ['Urine R/M/E & C/S correlation is advised.'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'level', label: 'Level', type: 'select', options: ['VUJ', 'distal ureter', 'proximal ureter'], defaultValue: 'VUJ' },
+              { key: 'size', label: 'Stone', placeholder: '6.5', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'An echogenic calculus measuring {size} mm with posterior acoustic shadowing is impacted at the {side} {level} with upstream mild hydroureteronephrosis.',
+            impressionTemplate: '{side} {level} calculus ({size} mm) with upstream hydroureteronephrosis.',
+          },
+          {
+            id: 'kid_staghorn',
+            label: 'Staghorn Calculus',
+            tier: 'advanced',
+            rsnaKey: 'Calculus',
+            keywords: ['staghorn', 'branched stone'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left', 'Bilateral'], defaultValue: 'Right' },
+              { key: 'size', label: 'Span', placeholder: '34', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A large branched echogenic staghorn calculus measuring {size} mm is seen filling the {side} pelvicalyceal system.',
+            impressionTemplate: '{side} staghorn renal calculus.',
+          },
+          {
+            id: 'kid_pyelo',
+            label: 'Acute Pyelonephritis / Pyonephrosis',
+            tier: 'advanced',
+            rsnaKey: 'Parenchyma & PCS',
+            keywords: ['pyelonephritis', 'pyonephrosis', 'infected hdn', 'uti'],
+            suggestedAdvice: ['Urine R/M/E & C/S correlation is advised.', 'Correlate with renal function tests (RFT).'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left', 'Bilateral'], defaultValue: 'Right' },
+            ],
+            findingTemplate:
+              'The {side} kidney appears mildly enlarged and edematous with altered echotexture and perinephric stranding, suggestive of acute pyelonephritis.',
+            impressionTemplate: 'Features suggestive of {side} acute pyelonephritis.',
+          },
+          {
+            id: 'kid_adpkd',
+            label: 'Polycystic Kidney Disease (ADPKD)',
+            tier: 'advanced',
+            rsnaKey: 'Parenchyma',
+            exclusiveGroup: 'kid_parenchyma',
+            keywords: ['adpkd', 'pkd', 'polycystic kidneys'],
+            suggestedAdvice: ['Correlate with renal function tests (RFT).'],
+            findingTemplate:
+              'Both kidneys are markedly enlarged and replaced by innumerable variable-sized cortical and medullary cysts.',
+            impressionTemplate: 'Autosomal dominant polycystic kidney disease (ADPKD).',
+          },
+          {
+            id: 'kid_duplex',
+            label: 'Duplex Kidney / Horseshoe Kidney',
+            tier: 'advanced',
+            rsnaKey: 'Variant',
+            keywords: ['duplex', 'bifid pelvis', 'horseshoe kidney', 'fusion anomaly'],
+            fields: [
+              {
+                key: 'variant',
+                label: 'Variant',
+                type: 'select',
+                options: ['Right duplex collecting system', 'Left duplex collecting system', 'Horseshoe kidney (fused lower poles across midline)'],
+                defaultValue: 'Right duplex collecting system',
+              },
+            ],
+            findingTemplate: 'Congenital renal variant noted: {variant}, without calculus or hydronephrosis.',
+            impressionTemplate: '{variant}.',
+          },
+          {
+            id: 'kid_post_neph',
+            label: 'Post-Nephrectomy Status (Absent Kidney)',
+            tier: 'advanced',
+            rsnaKey: 'Status',
+            keywords: ['nephrectomy', 'absent kidney', 'solitary kidney'],
+            fields: [
+              { key: 'side', label: 'Absent Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+            ],
+            findingTemplate:
+              'The {side} kidney is not visualized in the renal fossa (post-nephrectomy status); contralateral kidney shows compensatory prominence with preserved CMD.',
+            impressionTemplate: '{side} post-nephrectomy status.',
           },
         ],
       },
@@ -1062,6 +1256,45 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             impressionTemplate: "Foley's catheter in situ.",
           },
           buildBladderDiverticulumPreset('ub', 'ub_foley'),
+          {
+            id: 'ub_clots',
+            label: 'Intraluminal Blood Clots / Hematoma',
+            tier: 'advanced',
+            rsnaKey: 'Lumen',
+            incompatibleWith: ['ub_foley'],
+            keywords: ['hematuria', 'clot retention', 'blood clot'],
+            fields: [{ key: 'size', label: 'Size', placeholder: '28', unit: 'mm', type: 'text', defaultValue: '' }],
+            findingTemplate:
+              'Mobile, avascular heterogeneous echogenic blood clots (measuring up to {size} mm) are seen within the urinary bladder lumen.',
+            impressionTemplate: 'Intraluminal urinary bladder blood clots.',
+          },
+          {
+            id: 'ub_ureterocele',
+            label: 'Ureterocele',
+            tier: 'advanced',
+            rsnaKey: 'VUJ',
+            incompatibleWith: ['ub_foley'],
+            keywords: ['ureterocele', 'cobra head'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'size', label: 'Size', placeholder: '14', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A thin-walled cystic dilatation ({size} mm) of the intravesical distal ureter is seen at the {side} VUJ, consistent with ureterocele.',
+            impressionTemplate: '{side} ureterocele.',
+          },
+          {
+            id: 'ub_retention',
+            label: 'Overdistended Bladder / Urinary Retention',
+            tier: 'advanced',
+            rsnaKey: 'Volume',
+            incompatibleWith: ['ub_foley'],
+            keywords: ['acute retention', 'overdistended', 'neurogenic'],
+            fields: [{ key: 'vol', label: 'Volume', placeholder: '750', unit: 'ml', type: 'text', defaultValue: '' }],
+            findingTemplate:
+              'Urinary bladder is grossly overdistended reaching the umbilical level (estimated volume {vol} ml), suggestive of urinary retention.',
+            impressionTemplate: 'Grossly overdistended urinary bladder (urinary retention).',
+          },
         ],
       },
       {
@@ -1265,8 +1498,8 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             rsnaKey: 'Ovaries',
             keywords: ['pcos', 'polycystic', 'follicles'],
             findingTemplate:
-              'Both ovaries are enlarged with multiple (>12) small peripheral follicles and echogenic central stroma.',
-            impressionTemplate: 'Bilateral polycystic ovaries (PCOD).',
+              "Both ovaries are mildly enlarged with multiple small peripheral follicles arranged in a 'string-of-pearls' pattern and echogenic central stroma.",
+            impressionTemplate: 'Bilateral polycystic ovarian morphology (PCOD).',
           },
           // Tier 2: Advanced Dropdown (+ More)
           {
@@ -1468,6 +1701,17 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               '{grade} free fluid is noted in the Pouch of Douglas (POD).',
             impressionTemplate: 'Free fluid in POD.',
           },
+          {
+            id: 'perit_para_aortic_ln',
+            label: 'Para-aortic Lymphadenopathy',
+            tier: 'advanced',
+            rsnaKey: 'Retroperitoneum',
+            keywords: ['para-aortic', 'retroperitoneal nodes', 'lymphoma', 'tb nodes'],
+            fields: [{ key: 'size', label: 'Largest', placeholder: '22', unit: 'mm', type: 'text', defaultValue: '' }],
+            findingTemplate:
+              'Multiple enlarged hypoechoic para-aortic and retroperitoneal lymph nodes (largest measuring {size} mm) are seen.',
+            impressionTemplate: 'Para-aortic lymphadenopathy (clinical & CT correlation advised).',
+          },
           ...buildPelvicPeritoneumExtraPresets('peritoneum'),
         ],
       },
@@ -1561,7 +1805,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             label: 'Simple Cyst',
             rsnaKey: 'Focal Lesion',
             fields: [{ key: 'size', label: 'Size', placeholder: '20', unit: 'mm', type: 'text', defaultValue: '' }],
-            findingTemplate: 'A simple cortical cyst measuring {{size}} mm is seen the left kidney.',
+            findingTemplate: 'A simple cortical cyst measuring {{size}} mm is seen in the left kidney.',
             impressionTemplate: 'Left simple renal cyst ({{size}} mm)',
           },
           ...buildUnilateralKidneyPresets('Left'),
@@ -1789,6 +2033,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
           {
             id: 'la_ro_cyst',
             label: 'Right Ovarian Cyst',
+            exclusiveGroup: 'la_ro_cyst_kind',
             fields: [
               { key: 'type', label: 'Type', type: 'select', options: ['simple', 'hemorrhagic', 'endometriotic'], defaultValue: 'simple' },
               { key: 'size', label: 'Size', placeholder: '4.5', unit: 'cm', type: 'text', defaultValue: '' },
@@ -1817,6 +2062,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
           {
             id: 'la_lo_cyst',
             label: 'Left Ovarian Cyst',
+            exclusiveGroup: 'la_lo_cyst_kind',
             fields: [
               { key: 'type', label: 'Type', type: 'select', options: ['simple', 'hemorrhagic', 'endometriotic'], defaultValue: 'simple' },
               { key: 'size', label: 'Size', placeholder: '4.0', unit: 'cm', type: 'text', defaultValue: '' },
@@ -1956,6 +2202,49 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate:
               'No definite intrauterine or extrauterine gestational sac is visualized at present.',
             impressionTemplate: 'Pregnancy of unknown location (correlate with Beta-hCG and follow-up TVS).',
+          },
+          {
+            id: 'ep_scar_ectopic',
+            label: 'Cesarean Scar Ectopic Pregnancy',
+            tier: 'advanced',
+            rsnaKey: 'Lower Segment Scar',
+            suppressLiveSummary: true,
+            exclusiveGroup: 'ep_outcome',
+            keywords: ['scar ectopic', 'lscs scar pregnancy', 'cesarean scar'],
+            suggestedAdvice: ['Obstetrician review is advised.'],
+            fields: [
+              { key: 'size', label: 'Sac / Mass', placeholder: '18', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Upper endometrial cavity and cervical canal are empty; a gestational sac ({size} mm) is implanted anteriorly within the lower uterine segment myometrial scar with marked anterior myometrial thinning.',
+            impressionTemplate: 'Features suspicious for cesarean scar ectopic pregnancy (URGENT obstetric & TVS Doppler correlation advised).',
+          },
+          {
+            id: 'ep_vanishing_twin',
+            label: 'Vanishing Twin (Second Empty Sac)',
+            tier: 'advanced',
+            rsnaKey: 'Gestational Sacs',
+            keywords: ['vanishing twin', 'empty second sac', 'dichorionic'],
+            fields: [
+              { key: 'size', label: '2nd Sac MSD', placeholder: '11', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Alongside the primary live intrauterine gestational sac, a second smaller involuting empty sac (MSD: {size} mm) without embryonic pole is noted, suggestive of vanishing twin.',
+            impressionTemplate: 'Co-existing involuting empty second sac (vanishing twin).',
+          },
+          {
+            id: 'ep_fibroid',
+            label: 'Uterine Fibroid in Pregnancy',
+            tier: 'advanced',
+            rsnaKey: 'Myometrium',
+            keywords: ['fibroid', 'myoma in pregnancy', 'leiomyoma'],
+            fields: [
+              { key: 'location', label: 'Wall', type: 'select', options: ['anterior', 'posterior', 'fundal', 'lower segment'], defaultValue: 'anterior' },
+              { key: 'size', label: 'Size', placeholder: '3.8', unit: 'cm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A well-defined hypoechoic uterine fibroid measuring {size} cm is noted in the {location} myometrium away from the gestational sac.',
+            impressionTemplate: 'Co-existing uterine fibroid ({size} cm).',
           },
         ],
       },
@@ -2315,9 +2604,18 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             rsnaKey: 'Fetal Growth',
             exclusiveGroup: 'pp_growth',
             keywords: ['growth restriction', 'small for gestational age', 'sga', 'doppler'],
+            fields: [
+              {
+                key: 'fetus',
+                label: 'Target',
+                type: 'select',
+                options: ['Single / Both', 'Twin A', 'Twin B'],
+                defaultValue: 'Single / Both',
+              },
+            ],
             findingTemplate:
-              'Fetal biometry lags behind gestational age (EFW < 10th percentile), suggestive of fetal growth restriction.',
-            impressionTemplate: 'Intrauterine growth restriction (Doppler study advised).',
+              'Fetal biometry{fetusTargetPhrase} lags behind gestational age (EFW < 10th percentile), suggestive of fetal growth restriction.',
+            impressionTemplate: 'Intrauterine growth restriction{fetusTargetPhrase} (Doppler study advised).',
           },
           // Tier 2: Advanced Dropdown (+ More)
           {
@@ -2348,6 +2646,16 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate:
               'Estimated fetal weight ({efw} gm) is above the 90th percentile for gestational age.',
             impressionTemplate: 'Fetal macrosomia (large for gestational age).',
+          },
+          {
+            id: 'pp_sua',
+            label: 'Single Umbilical Artery (2-Vessel Cord)',
+            tier: 'advanced',
+            rsnaKey: 'Umbilical Cord',
+            keywords: ['sua', 'two vessel cord', 'single umbilical artery'],
+            findingTemplate:
+              'Umbilical cord shows two vessels (single umbilical artery and single umbilical vein) on transverse bladder-view color/greyscale assessment.',
+            impressionTemplate: 'Single umbilical artery (two-vessel cord — detailed fetal echo & growth follow-up advised).',
           },
         ],
       },
@@ -2484,9 +2792,19 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
                 options: [
                   'Anencephaly',
                   'Hydrocephalus',
-                  'Spina Bifida',
-                  'Bilateral Hydronephrosis',
+                  'Ventriculomegaly',
+                  'Spina Bifida / Meningomyelocele',
+                  'Cleft Lip / Palate',
+                  'Duodenal Atresia (Double-Bubble Sign)',
+                  'Omphalocele',
                   'Gastroschisis',
+                  'Bilateral Hydronephrosis',
+                  'Posterior Urethral Valve (Keyhole Sign)',
+                  'Multicystic Dysplastic Kidney (MCDK)',
+                  'Clubfoot (Bilateral CTEV)',
+                  'Non-Immune Fetal Hydrops',
+                  'Choroid Plexus Cyst',
+                  'Echogenic Intracardiac Focus (EIF)',
                 ],
                 defaultValue: 'Hydrocephalus',
               },
@@ -2512,6 +2830,34 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             fields: [{ key: 'size', label: 'Length', placeholder: '21', unit: 'mm', type: 'text', defaultValue: '' }],
             findingTemplate: 'Cervical length is shortened ({size} mm) with internal os funneling.',
             impressionTemplate: 'Short cervix with internal os funneling.',
+          },
+          {
+            id: 'pp_fibroid',
+            label: 'Uterine Fibroid in Pregnancy',
+            tier: 'advanced',
+            rsnaKey: 'Myometrium',
+            keywords: ['fibroid', 'myoma in pregnancy', 'leiomyoma'],
+            fields: [
+              { key: 'location', label: 'Wall', type: 'select', options: ['anterior', 'posterior', 'fundal', 'lower uterine segment'], defaultValue: 'anterior' },
+              { key: 'size', label: 'Size', placeholder: '4.5', unit: 'cm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A well-defined hypoechoic uterine fibroid measuring {size} cm is noted in the {location} myometrium.',
+            impressionTemplate: 'Pregnancy with uterine fibroid ({size} cm).',
+          },
+          {
+            id: 'pp_ovarian_cyst',
+            label: 'Maternal Ovarian / Adnexal Cyst in Pregnancy',
+            tier: 'advanced',
+            rsnaKey: 'Adnexa',
+            keywords: ['ovarian cyst', 'adnexal cyst', 'luteal cyst'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'size', label: 'Size', placeholder: '5.2', unit: 'cm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A well-defined thin-walled anechoic maternal ovarian cyst measuring {size} cm is noted in the {side} adnexa.',
+            impressionTemplate: 'Co-existing {side} maternal ovarian cyst ({size} cm).',
           },
         ],
       },
@@ -2720,7 +3066,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
         sizePlaceholder: 'e.g. 4.2 x 1.5 x 1.4 cm',
         sizeUnitHint: 'cm',
         normalClassic:
-          '{{sizeClause}}, shape, and homogeneous parenchymal echotexture. No focal nodule or cyst seen.',
+          '{{sizeClause}} and normal in shape, with homogeneous parenchymal echotexture. No focal nodule or cyst seen.',
         normalCompact: '{{sizeClause}}; homogeneous echotexture; no focal nodule or cyst.',
         rsnaPoints: [
           { label: 'Dimensions', normalText: 'Normal in size and shape', isSizePoint: true },
@@ -2839,15 +3185,38 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
           },
           {
             id: 'th_post_thyroidectomy',
-            label: 'Post-Thyroidectomy Status',
+            label: 'Post-Thyroidectomy Status (Total)',
             tier: 'advanced',
             rsnaKey: 'Status',
             exclusiveGroup: 'th_r_diffuse',
-            incompatibleWith: ['th_nodule', 'th_colloid_cyst'],
+            incompatibleWith: ['th_nodule', 'th_colloid_cyst', 'th_hemithyroidectomy'],
             keywords: ['absent thyroid', 'surgery', 'thyroid bed', 'resection'],
             findingTemplate:
               'Thyroid gland is not visualized (post-thyroidectomy status). Thyroid bed appears clear with no residual or recurrent mass.',
             impressionTemplate: 'Post-thyroidectomy status.',
+          },
+          {
+            id: 'th_hemithyroidectomy',
+            label: 'Right Hemithyroidectomy Status',
+            tier: 'advanced',
+            rsnaKey: 'Status',
+            incompatibleWith: ['th_nodule', 'th_colloid_cyst', 'th_post_thyroidectomy'],
+            keywords: ['hemithyroidectomy', 'right lobectomy', 'absent right lobe'],
+            findingTemplate:
+              'Right thyroid lobe is not visualized (post-right hemithyroidectomy status). Surgical bed is clear.',
+            impressionTemplate: 'Post-right hemithyroidectomy status.',
+          },
+          {
+            id: 'th_subacute',
+            label: "Subacute (De Quervain's) Thyroiditis",
+            tier: 'advanced',
+            rsnaKey: 'Parenchyma',
+            exclusiveGroup: 'th_r_diffuse',
+            keywords: ['subacute thyroiditis', 'de quervain', 'painful thyroid', 'patchy hypoechoic'],
+            suggestedAdvice: ['Correlate with thyroid function tests (TSH, FT4).'],
+            findingTemplate:
+              "Thyroid shows poorly defined geographic hypoechoic areas with probe tenderness and reduced vascularity in affected zones, suggestive of subacute (De Quervain's) thyroiditis.",
+            impressionTemplate: "Features suggestive of subacute (De Quervain's) thyroiditis.",
           },
         ],
       },
@@ -2857,7 +3226,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
         sizePlaceholder: 'e.g. 4.1 x 1.4 x 1.3 cm',
         sizeUnitHint: 'cm',
         normalClassic:
-          '{{sizeClause}}, shape, and homogeneous parenchymal echotexture. No focal nodule or cyst seen.',
+          '{{sizeClause}} and normal in shape, with homogeneous parenchymal echotexture. No focal nodule or cyst seen.',
         normalCompact: '{{sizeClause}}; homogeneous echotexture; no focal nodule or cyst.',
         rsnaPoints: [
           { label: 'Dimensions', normalText: 'Normal in size and shape', isSizePoint: true },
@@ -2947,15 +3316,26 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
           },
           {
             id: 'th_l_post_thyroidectomy',
-            label: 'Post-Thyroidectomy Status',
+            label: 'Post-Thyroidectomy Status (Total)',
             tier: 'advanced',
             rsnaKey: 'Status',
             exclusiveGroup: 'th_l_diffuse',
-            incompatibleWith: ['th_l_nodule', 'th_l_colloid_cyst'],
+            incompatibleWith: ['th_l_nodule', 'th_l_colloid_cyst', 'th_l_hemithyroidectomy'],
             keywords: ['absent thyroid', 'surgery', 'resection'],
             findingTemplate:
               'Thyroid gland is not visualized (post-thyroidectomy status). Thyroid bed appears clear with no residual or recurrent mass.',
             impressionTemplate: 'Post-thyroidectomy status.',
+          },
+          {
+            id: 'th_l_hemithyroidectomy',
+            label: 'Left Hemithyroidectomy Status',
+            tier: 'advanced',
+            rsnaKey: 'Status',
+            incompatibleWith: ['th_l_nodule', 'th_l_colloid_cyst', 'th_l_post_thyroidectomy'],
+            keywords: ['hemithyroidectomy', 'left lobectomy', 'absent left lobe'],
+            findingTemplate:
+              'Left thyroid lobe is not visualized (post-left hemithyroidectomy status). Surgical bed is clear.',
+            impressionTemplate: 'Post-left hemithyroidectomy status.',
           },
         ],
       },
@@ -3043,6 +3423,20 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate:
               'A well-defined midline cystic lesion measuring {size} mm is seen in the midline neck, likely thyroglossal duct cyst.',
             impressionTemplate: 'Thyroglossal duct cyst.',
+          },
+          {
+            id: 'th_sialadenitis',
+            label: 'Sialadenitis / Salivary Gland Calculus',
+            tier: 'advanced',
+            rsnaKey: 'Salivary Glands',
+            keywords: ['parotid', 'submandibular', 'sialolithiasis', 'sialadenitis', 'parotitis'],
+            fields: [
+              { key: 'gland', label: 'Gland', type: 'select', options: ['Right submandibular', 'Left submandibular', 'Right parotid', 'Left parotid'], defaultValue: 'Right submandibular' },
+              { key: 'stone', label: 'Calculus (opt)', placeholder: '6', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              '{gland} gland appears enlarged, hypoechoic, and hyperemic (measuring calculus: {stone} mm), suggestive of acute sialadenitis.',
+            impressionTemplate: '{gland} sialadenitis.',
           },
         ],
       },
@@ -3230,6 +3624,63 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               'Subareolar proliferation of hypoechoic fibroglandular tissue measuring {size} mm is noted in the {side} breast.',
             impressionTemplate: '{side} gynecomastia.',
           },
+          {
+            id: 'br_galactocele',
+            label: 'Galactocele (Lactating)',
+            tier: 'advanced',
+            rsnaKey: 'Cystic Lesion',
+            keywords: ['galactocele', 'milk cyst', 'lactation', 'fat fluid level'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'clock', label: 'Clock Pos.', placeholder: "12 o'clock", type: 'text', defaultValue: '' },
+              { key: 'size', label: 'Size', placeholder: '24 x 16', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A well-circumscribed oval cystic lesion measuring {size} mm with homogeneous internal echoes / fat-fluid level is noted at the {clock} position of the {side} breast, consistent with galactocele.',
+            impressionTemplate: '{side} breast galactocele (BI-RADS 2).',
+          },
+          {
+            id: 'br_complicated_cyst',
+            label: 'Complicated Breast Cyst',
+            tier: 'advanced',
+            rsnaKey: 'Cystic Lesion',
+            keywords: ['complicated cyst', 'inspissated', 'debris', 'birads 3'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'clock', label: 'Clock Pos.', placeholder: "9 o'clock", type: 'text', defaultValue: '' },
+              { key: 'size', label: 'Size', placeholder: '14', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A well-defined cystic lesion measuring {size} mm containing homogeneous low-level internal echoes without solid mural nodule is noted at the {clock} position of the {side} breast.',
+            impressionTemplate: 'Complicated cyst in {side} breast.',
+          },
+          {
+            id: 'br_papilloma',
+            label: 'Intraductal Papilloma',
+            tier: 'advanced',
+            rsnaKey: 'Mammary Ducts',
+            keywords: ['papilloma', 'intraductal mass', 'bloody nipple discharge'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'size', label: 'Mass', placeholder: '7', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A focal dilated retroareolar mammary duct containing a small echogenic intraductal solid nodule measuring {size} mm is noted in the {side} breast, suspicious for intraductal papilloma.',
+            impressionTemplate: 'Suspected intraductal papilloma of {side} breast.',
+          },
+          {
+            id: 'br_post_mastectomy',
+            label: 'Post-Mastectomy Status',
+            tier: 'advanced',
+            rsnaKey: 'Status',
+            keywords: ['mastectomy', 'operated breast', 'chest wall scar'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left', 'Bilateral'], defaultValue: 'Right' },
+            ],
+            findingTemplate:
+              '{side} breast tissue is absent (post-mastectomy status); chest wall scar bed appears clear with no focal recurrent mass or collection.',
+            impressionTemplate: 'Post-{side} mastectomy status with clear surgical bed.',
+          },
         ],
       },
       {
@@ -3254,6 +3705,19 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               'Enlarged {side} axillary lymph node(s) measuring {size} mm with {hilum}.',
             impressionTemplate: '{side} axillary lymphadenopathy.',
           },
+          {
+            id: 'br_accessory_axillary',
+            label: 'Accessory Axillary Breast Tissue',
+            tier: 'quick',
+            rsnaKey: 'Axilla',
+            keywords: ['accessory breast', 'ectopic breast', 'polymastia', 'axillary tail'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left', 'Bilateral'], defaultValue: 'Bilateral' },
+            ],
+            findingTemplate:
+              'Ectopic / accessory fibroglandular breast tissue is noted in the {side} axilla without any focal mass or cyst.',
+            impressionTemplate: '{side} accessory axillary breast tissue.',
+          },
         ],
       },
     ],
@@ -3275,7 +3739,7 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
         rightPlaceholder: 'R (cm)',
         leftPlaceholder: 'L (cm)',
         normalClassic:
-          'Both testes are {{sizeClause}}, shape, and homogeneous echotexture. No focal lesion or calcification seen. Normal parenchymal vascularity (if Doppler performed).',
+          'Both testes are {{sizeClause}} and normal in shape, with homogeneous echotexture. No focal lesion or calcification seen. Normal parenchymal vascularity (if Doppler performed).',
         normalCompact: 'Both testes {{sizeClause}}; homogeneous; normal vascularity; no focal lesion.',
         rsnaPoints: [
           { label: 'Size & Echotexture', normalText: 'Both testes normal in size, shape, and homogeneous echotexture', isSizePoint: true },
@@ -3365,6 +3829,36 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               'Multiple (>5 per field) tiny punctate echogenic non-shadowing foci are scattered throughout the {side} testicular parenchyma.',
             impressionTemplate: '{side} testicular microlithiasis.',
           },
+          {
+            id: 'scr_atrophy',
+            label: 'Testicular Atrophy',
+            tier: 'advanced',
+            rsnaKey: 'Size',
+            incompatibleWith: ['scr_undescended'],
+            sideExclusive: true,
+            keywords: ['small testis', 'atrophic testis', 'shrunken testis'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left', 'Bilateral'], defaultValue: 'Right' },
+              { key: 'size', label: 'Size', placeholder: '2.2 x 1.1', unit: 'cm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'The {side} testis is small in volume (measuring {size} cm) with mildly heterogeneous echotexture, consistent with testicular atrophy.',
+            impressionTemplate: '{side} testicular atrophy.',
+          },
+          {
+            id: 'scr_retractile',
+            label: 'Retractile Testis',
+            tier: 'advanced',
+            rsnaKey: 'Position',
+            sideExclusive: true,
+            keywords: ['retractile', 'superficial inguinal', 'mobile testis'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left', 'Bilateral'], defaultValue: 'Right' },
+            ],
+            findingTemplate:
+              'The {side} testis lies intermittently at the superficial inguinal pouch / upper scrotum and can be manipulated into the scrotal sac, consistent with retractile testis.',
+            impressionTemplate: '{side} retractile testis.',
+          },
         ],
       },
       {
@@ -3375,8 +3869,8 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
         isPairedMeasurement: true,
         rightPlaceholder: 'R (mm)',
         leftPlaceholder: 'L (mm)',
-        normalClassic: '{{sizeClause}} and echotexture.',
-        normalCompact: 'Both epididymides {{sizeClause}} and echotexture.',
+        normalClassic: '{{sizeClause}} with normal echotexture.',
+        normalCompact: 'Both epididymides {{sizeClause}} with normal echotexture.',
         rsnaPoints: [{ label: 'Epididymis', normalText: 'Normal in size and echotexture bilaterally', isSizePoint: true }],
         presets: [
           // Tier 1: Quick Chips
@@ -3464,6 +3958,47 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               'Herniation of bowel loops and omentum is seen extending into the {side} scrotal sac through a defect measuring {size} mm.',
             impressionTemplate: '{side} inguinoscrotal hernia.',
           },
+          {
+            id: 'scr_pyocele',
+            label: 'Pyocele / Hematocele',
+            tier: 'advanced',
+            rsnaKey: 'Tunica Vaginalis',
+            keywords: ['pyocele', 'hematocele', 'complex hydrocele', 'septated fluid'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'type', label: 'Type', type: 'select', options: ['pyocele', 'hematocele'], defaultValue: 'pyocele' },
+            ],
+            findingTemplate:
+              'Complex multiseptated fluid collection with thick internal echoes and debris is noted in the {side} tunica vaginalis sac, suggestive of {type}.',
+            impressionTemplate: 'Complex {side} scrotal collection — suggestive of {type}.',
+          },
+          {
+            id: 'scr_encysted_cord',
+            label: 'Encysted Hydrocele of the Cord',
+            tier: 'advanced',
+            rsnaKey: 'Spermatic Cord',
+            keywords: ['encysted hydrocele', 'spermatic cord cyst', 'funicular'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+              { key: 'size', label: 'Size', placeholder: '24 x 14', unit: 'mm', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A well-defined oval anechoic cystic collection measuring {size} mm is seen along the {side} spermatic cord separate from the testis, consistent with encysted hydrocele of the cord.',
+            impressionTemplate: 'Encysted hydrocele of the {side} spermatic cord.',
+          },
+          {
+            id: 'scr_funiculitis',
+            label: 'Funiculitis (Spermatic Cord Inflammation)',
+            tier: 'advanced',
+            rsnaKey: 'Spermatic Cord',
+            keywords: ['funiculitis', 'cord inflammation', 'bulky spermatic cord'],
+            fields: [
+              { key: 'side', label: 'Side', type: 'select', options: ['Right', 'Left'], defaultValue: 'Right' },
+            ],
+            findingTemplate:
+              'The {side} spermatic cord is thickened, edematous, and hyperemic with increased echogenicity of surrounding fat, suggestive of funiculitis.',
+            impressionTemplate: '{side} funiculitis.',
+          },
         ],
       },
     ],
@@ -3548,6 +4083,19 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
               'A well-defined anechoic to hypoechoic cystic lesion measuring {size} mm is noted adjacent to the joint or tendon sheath at {site}, likely ganglion cyst.',
             impressionTemplate: 'Ganglion cyst at {site}.',
           },
+          {
+            id: 'st_cellulitis',
+            label: 'Cellulitis (No Drainable Abscess)',
+            tier: 'quick',
+            rsnaKey: 'Subcutaneous Plane',
+            keywords: ['cellulitis', 'cobblestone', 'edema', 'no collection', 'inflammation'],
+            fields: [
+              { key: 'site', label: 'Site', placeholder: 'Right Leg', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              "Diffuse thickening and increased echogenicity of the subcutaneous fat with 'cobblestone' interstitial edema noted at {site}. No discrete drainable fluid collection or abscess is seen.",
+            impressionTemplate: 'Subcutaneous cellulitis at {site} (no drainable abscess).',
+          },
           // Tier 2: Advanced Dropdown (+ More)
           {
             id: 'st_hernia',
@@ -3608,6 +4156,48 @@ const BASE_SCAN_TEMPLATES: ScanTemplate[] = [
             findingTemplate:
               'A linear echogenic structure measuring {size} mm with posterior acoustic shadowing or reverberation and surrounding hypoechoic halo is noted at a depth of {depth} mm at {site}.',
             impressionTemplate: 'Retained soft tissue foreign body at {site}.',
+          },
+          {
+            id: 'st_bakers_cyst',
+            label: "Popliteal / Baker's Cyst",
+            tier: 'advanced',
+            rsnaKey: 'Popliteal Fossa',
+            keywords: ['baker', 'bakers cyst', 'popliteal cyst', 'knee'],
+            fields: [
+              { key: 'size', label: 'Size', placeholder: '3.8 x 1.9', unit: 'cm', type: 'text', defaultValue: '' },
+              { key: 'site', label: 'Site', placeholder: 'Right Popliteal Fossa', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              "A well-defined fluid-filled cystic collection measuring {size} cm with medial gastrocnemius-semimembranosus neck extension is seen at {site}, consistent with Baker's cyst.",
+            impressionTemplate: "Popliteal (Baker's) cyst at {site}.",
+          },
+          {
+            id: 'st_vascular_malformation',
+            label: 'Hemangioma / Vascular Malformation',
+            tier: 'advanced',
+            rsnaKey: 'Vascular Lesion',
+            keywords: ['hemangioma', 'avm', 'venous malformation', 'vascular lump'],
+            fields: [
+              { key: 'size', label: 'Size', placeholder: '2.6 x 1.4', unit: 'cm', type: 'text', defaultValue: '' },
+              { key: 'site', label: 'Site', placeholder: 'Left Cheek', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'A lobulated heterogeneous compressible soft tissue lesion measuring {size} cm containing vascular channels is noted at {site}, suggestive of hemangioma / slow-flow vascular malformation.',
+            impressionTemplate: 'Soft tissue vascular malformation / hemangioma at {site} (Doppler/MRI correlation advised).',
+          },
+          {
+            id: 'st_muscle_tear',
+            label: 'Muscle Tear / Intramuscular Hematoma',
+            tier: 'advanced',
+            rsnaKey: 'Muscle Plane',
+            keywords: ['muscle tear', 'intramuscular hematoma', 'strain', 'rupture'],
+            fields: [
+              { key: 'size', label: 'Size', placeholder: '3.2 x 1.5', unit: 'cm', type: 'text', defaultValue: '' },
+              { key: 'site', label: 'Site', placeholder: 'Right Calf', type: 'text', defaultValue: '' },
+            ],
+            findingTemplate:
+              'Focal disruption of fibrillar muscle architecture with an intramuscular hypoechoic hematoma measuring {size} cm is noted at {site}.',
+            impressionTemplate: 'Focal muscle tear with intramuscular hematoma at {site}.',
           },
         ],
       },
@@ -3672,13 +4262,14 @@ function createWholeAbdomenPregnancyTemplate(base: ScanTemplate[]): ScanTemplate
       pick(pp, 'pp_presentation', {}),
       pick(pp, 'pp_placenta', {
         normalClassic:
-          'Placenta is situated anterior. No retroplacental hematoma.',
-        normalCompact: 'Anterior placenta; no hematoma.',
+          'Placenta is situated normally away from the internal cervical os. No retroplacental hematoma.',
+        normalCompact: 'Upper segment placenta; no hematoma.',
       }),
       pick(pp, 'pp_liquor', {
         normalClassic: 'Amniotic fluid volume is adequate for gestational age.',
         normalCompact: 'Adequate amniotic fluid volume.',
       }),
+      pick(pp, 'pp_anatomy', {}),
       pick(pp, 'pp_cervix', {
         normalClassic:
           'Internal cervical os is closed. No gross adnexal mass detected.',
@@ -3689,10 +4280,25 @@ function createWholeAbdomenPregnancyTemplate(base: ScanTemplate[]): ScanTemplate
 }
 
 const wholeAbdomenPregnancyTemplate = createWholeAbdomenPregnancyTemplate(BASE_SCAN_TEMPLATES);
+const {
+  hbsTemplate,
+  follicularTemplate,
+  obsDopplerBppTemplate,
+  chestPleuraTemplate,
+} = buildExtraHighDemandTemplates(BASE_SCAN_TEMPLATES);
+
+const waIdx = BASE_SCAN_TEMPLATES.findIndex((t) => t.id === 'whole_abdomen');
+const laIdx = BASE_SCAN_TEMPLATES.findIndex((t) => t.id === 'lower_abdomen');
 const ppIdx = BASE_SCAN_TEMPLATES.findIndex((t) => t.id === 'pregnancy_profile');
 
 export const INITIAL_SCAN_TEMPLATES: ScanTemplate[] = [
-  ...BASE_SCAN_TEMPLATES.slice(0, ppIdx + 1),
+  ...BASE_SCAN_TEMPLATES.slice(0, waIdx + 1),
+  hbsTemplate,
+  ...BASE_SCAN_TEMPLATES.slice(waIdx + 1, laIdx + 1),
+  follicularTemplate,
+  ...BASE_SCAN_TEMPLATES.slice(laIdx + 1, ppIdx + 1),
+  obsDopplerBppTemplate,
   wholeAbdomenPregnancyTemplate,
   ...BASE_SCAN_TEMPLATES.slice(ppIdx + 1),
+  chestPleuraTemplate,
 ];

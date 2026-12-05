@@ -7,7 +7,7 @@ interface PatientInfoFormProps {
   onChangePatient: (updates: Partial<PatientInfo>) => void;
   settings: AppSettings;
   femaleOnly?: boolean;
-  onTabFromSex?: () => void;
+  referringDoctors?: string[];
 }
 
 export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
@@ -15,7 +15,7 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
   onChangePatient,
   settings,
   femaleOnly = false,
-  onTabFromSex,
+  referringDoctors = [],
 }) => {
   const showPhone = Boolean(settings.showPhoneField);
 
@@ -122,9 +122,6 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
                         window.requestAnimationFrame(() => {
                           document.getElementById('patient-sex-active')?.focus();
                         });
-                      } else if (e.key === 'Tab' && !e.shiftKey && onTabFromSex) {
-                        e.preventDefault();
-                        onTabFromSex();
                       }
                     }}
                     className={`rounded-md text-xs font-semibold transition-all cursor-pointer ${
@@ -148,11 +145,19 @@ export const PatientInfoForm: React.FC<PatientInfoFormProps> = ({
             <input
               id="patient-ref"
               type="text"
+              list="referring-doctors-datalist"
               value={patient.referredBy}
               onChange={(e) => onChangePatient({ referredBy: e.target.value })}
               placeholder="Dr. / Self"
               className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
             />
+            {referringDoctors.length > 0 && (
+              <datalist id="referring-doctors-datalist">
+                {referringDoctors.map((doc) => (
+                  <option key={doc} value={doc} />
+                ))}
+              </datalist>
+            )}
           </div>
 
           {showPhone && (

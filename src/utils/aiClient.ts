@@ -170,3 +170,43 @@ Instructions:
   const fallbackMsg = lastError instanceof Error ? lastError.message : 'Unable to reach Gemini API.';
   throw new Error(fallbackMsg);
 }
+
+/**
+ * Polishes free-text finding or impression into concise standard radiology phrasing
+ * using strictly the user's personal Gemini API key (100% BYOK).
+ */
+export async function runByokPolishText(params: {
+  text: string;
+  organLabel: string;
+  mode: 'finding' | 'impression';
+}): Promise<string> {
+  const apiKey = loadPersonalGeminiKey();
+  if (!apiKey) {
+    throw new Error('BYOK_KEY_MISSING');
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const prompt =
+    params.mode === 'impression'
+      ? `Rewrite the following ultrasound diagnostic impression into crisp, numbered (if multiple lines) standard clinical radiology English used in Bangladesh and RSNA reporting. Preserve every clinical fact and measurement; do not invent findings. Return ONLY the polished text.\n\nDraft Impression:\n${params.text}`
+      : `Rewrite the following ultrasound finding for "${params.organLabel}" into concise, accurate clinical radiology English. Preserve all measurements and sides; do not invent findings. Return ONLY the polished finding sentence(s).\n\nDraft Finding:\n${params.text}`;
+
+  let lastError: unknown = null;
+  for (const model of BYOK_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: prompt,
+      });
+      const out = response.text?.trim();
+      if (out) return out;
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/400|api[_\s]?key|invalid/i.test(msg)) {
+        throw new Error('Invalid Personal Gemini API Key. Update it in Settings -> AI Key.');
+      }
+    }
+  }
+  throw new Error(lastError instanceof Error ? lastError.message : 'Unable to reach Gemini API.');
+}

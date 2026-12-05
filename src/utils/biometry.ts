@@ -138,6 +138,12 @@ export interface PregnancyCalculationResult {
   efwGrams: number | null;
   efwKg: number | null;
   efwFormatted: string | null;
+  efwPercentile: number | null;
+  efwGrowthCategory: 'sga' | 'aga' | 'lga' | null;
+  expectedGaByPrevScanDays: number | null;
+  expectedGaByPrevScanFormatted: string | null;
+  assignedEddByPrevScanDisplay: string | null;
+  growthLagDays: number | null;
   parameterRows: ParameterGa[];
   usedMode: EddMode;
 }
@@ -202,10 +208,101 @@ export function formatDisplayDate(isoDate: string | null | undefined): string {
   return `${day} ${month} ${year}`;
 }
 
-/** Mean Sac Diameter (MSD, mm) -> GA in days (valid ~2–60 mm, standard GA = MSD + 30 days) */
+/** Mean Sac Diameter (MSD, mm) -> GA in days (standard early dating GA = MSD + 30 days, valid ~2–45 mm) */
 export function msdMmToGaDays(msdMm: number): number | null {
-  if (Number.isNaN(msdMm) || msdMm < 2 || msdMm > 65) return null;
+  if (Number.isNaN(msdMm) || msdMm < 2 || msdMm > 45) return null;
   return Math.round(msdMm + 30);
+}
+
+/**
+ * Checks SRU (Society of Radiologists in Ultrasound) safety thresholds for diagnosing
+ * early pregnancy loss (CRL < 7 mm for embryonic demise; MSD < 25 mm for anembryonic pregnancy).
+ */
+export function getSruViabilityWarning(params: {
+  presetId: string;
+  crlMm?: string;
+  msdMm?: string;
+  biometryUnit?: 'mm' | 'cm';
+}): string | null {
+  const scale = params.biometryUnit === 'cm' ? 10 : 1;
+  if (params.presetId === 'ab_missed' || params.presetId === 'ep_missed') {
+    const crl = parseFloat(params.crlMm || '');
+    if (!Number.isNaN(crl) && crl > 0 && crl * scale < 7) {
+      return `SRU Guideline Alert: CRL ${(crl * scale).toFixed(1)} mm is < 7 mm. Absence of cardiac activity at CRL < 7 mm is suspicious but not diagnostic of demise — consider "Indeterminate Viability" & repeat TVS in 7–10 days.`;
+    }
+  }
+  if (params.presetId === 'ab_blighted' || params.presetId === 'ep_blighted') {
+    const msd = parseFloat(params.msdMm || '');
+    if (!Number.isNaN(msd) && msd > 0 && msd * scale < 25) {
+      return `SRU Guideline Alert: MSD ${(msd * scale).toFixed(1)} mm is < 25 mm. Empty sac < 25 mm is not diagnostic of blighted ovum — consider repeat scan in 7–14 days.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Computes Expected Gestational Age today and Assigned EDD from a previous (1st/early 2nd trimester) ultrasound report.
+ */
+export function calculateExpectedGaFromPreviousScan(params: {
+  prevScanDate?: string;
+  prevGaWeeks?: string;
+  prevGaDays?: string;
+  currentScanDate: string;
+}): {
+  expectedGaDays: number;
+  expectedGaFormatted: string;
+  assignedEddIso: string | null;
+  assignedEddDisplay: string;
+} | null {
+  if (!params.prevScanDate || !params.currentScanDate) return null;
+  const wks = parseInt(params.prevGaWeeks || '', 10);
+  const dys = params.prevGaDays?.trim() ? parseInt(params.prevGaDays, 10) : 0;
+  if (Number.isNaN(wks) || wks < 4 || wks > 40 || Number.isNaN(dys) || dys < 0 || dys > 6) {
+    return null;
+  }
+  const elapsed = diffDaysIso(params.prevScanDate, params.currentScanDate);
+  if (elapsed === null || elapsed < 0 || elapsed > 260) return null;
+  const expectedGaDays = wks * 7 + dys + elapsed;
+  if (expectedGaDays < 28 || expectedGaDays > 308) return null;
+  const assignedEddIso = addDaysIso(params.currentScanDate, 280 - expectedGaDays);
+  return {
+    expectedGaDays,
+    expectedGaFormatted: formatGaDays(expectedGaDays),
+    assignedEddIso,
+    assignedEddDisplay: formatDisplayDate(assignedEddIso),
+  };
+}
+
+function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989422804 * Math.exp((-z * z) / 2);
+  const p =
+    d *
+    t *
+    (0.3193815 +
+      t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+
+/**
+ * Estimates Hadlock (1991) in-utero EFW percentile for gestational age (valid 16w–41w).
+ */
+export function calculateHadlockEfwPercentile(
+  gaDays: number | null,
+  efwGrams: number | null
+): { percentile: number; category: 'sga' | 'aga' | 'lga' } | null {
+  if (gaDays === null || efwGrams === null || efwGrams <= 0) return null;
+  const gaWeeks = gaDays / 7;
+  if (gaWeeks < 16 || gaWeeks > 42) return null;
+  const meanGrams = Math.exp(0.578 + 0.332 * gaWeeks - 0.00354 * gaWeeks * gaWeeks);
+  const sdGrams = meanGrams * 0.122;
+  if (sdGrams <= 0) return null;
+  const z = (efwGrams - meanGrams) / sdGrams;
+  const rawPct = Math.round(normalCdf(z) * 100);
+  const percentile = Math.max(1, Math.min(99, rawPct));
+  const category: 'sga' | 'aga' | 'lga' =
+    percentile < 10 ? 'sga' : percentile > 90 ? 'lga' : 'aga';
+  return { percentile, category };
 }
 
 /** Robinson & Fleming CRL (mm) -> GA in days (valid ~2–100 mm) */
@@ -387,6 +484,13 @@ export function calculatePregnancyBiometry(
     return addDaysIso(scanDateIso, 280 - gaDays);
   };
 
+  const prevScanCalc = calculateExpectedGaFromPreviousScan({
+    prevScanDate: data.prevScanDate,
+    prevGaWeeks: data.prevScanGaWeeks,
+    prevGaDays: data.prevScanGaDays,
+    currentScanDate: scanDateIso,
+  });
+
   if (data.eddMode === 'manual') {
     selectedMethodLabel = 'Manual Override';
     const manualDiff = data.manualEdd ? diffDaysIso(scanDateIso, data.manualEdd) : null;
@@ -396,6 +500,10 @@ export function calculatePregnancyBiometry(
         : null;
     finalGaDays = eddDerivedGaDays ?? compositeGaDays ?? crlGaDays ?? msdGaDays ?? lmpGaDays;
     finalEddIso = data.manualEdd || eddFromGa(finalGaDays);
+  } else if (data.eddMode === 'prev_scan') {
+    selectedMethodLabel = 'Previous Early Scan';
+    finalGaDays = prevScanCalc?.expectedGaDays ?? compositeGaDays ?? lmpGaDays;
+    finalEddIso = prevScanCalc?.assignedEddIso ?? eddFromGa(finalGaDays);
   } else if (data.eddMode === 'lmp') {
     selectedMethodLabel = 'LMP Based';
     finalGaDays = lmpGaDays;
@@ -477,6 +585,7 @@ export function calculatePregnancyBiometry(
     finalEddIso !== null &&
     finalGaDays !== null &&
     data.eddMode !== 'lmp' &&
+    data.eddMode !== 'prev_scan' &&
     data.eddMode !== 'manual' &&
     selectedMethodLabel !== 'Auto Guideline (LMP Fallback)';
   const eddMarginLabel = isUltrasoundDated ? getEddGuidelineMargin(finalGaDays) : null;
@@ -485,6 +594,16 @@ export function calculatePregnancyBiometry(
       ? `${finalEddDisplay} (${eddMarginLabel})`
       : finalEddDisplay
     : '—';
+
+  const referenceGaForPercentile =
+    prevScanCalc?.expectedGaDays ?? lmpGaDays ?? finalGaDays;
+  const pctRes = !isFirstTrimester
+    ? calculateHadlockEfwPercentile(referenceGaForPercentile, efwGrams)
+    : null;
+  const growthLagDays =
+    prevScanCalc && compositeGaDays !== null
+      ? prevScanCalc.expectedGaDays - compositeGaDays
+      : null;
 
   return {
     lmpGaDays,
@@ -508,6 +627,12 @@ export function calculatePregnancyBiometry(
     efwGrams,
     efwKg,
     efwFormatted,
+    efwPercentile: pctRes?.percentile ?? null,
+    efwGrowthCategory: pctRes?.category ?? null,
+    expectedGaByPrevScanDays: prevScanCalc?.expectedGaDays ?? null,
+    expectedGaByPrevScanFormatted: prevScanCalc?.expectedGaFormatted ?? null,
+    assignedEddByPrevScanDisplay: prevScanCalc?.assignedEddDisplay ?? null,
+    growthLagDays,
     parameterRows,
     usedMode: data.eddMode,
   };

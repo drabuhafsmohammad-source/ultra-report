@@ -74,6 +74,45 @@ export const QUICK_MACROS_BY_TEMPLATE: Record<string, QuickMacro[]> = {
       adviceList: ['Clinical correlation is advised.'],
     },
     {
+      id: 'wa_calc_chole',
+      label: 'Calculous Cholecystitis',
+      description: 'GB calculus with acute/chronic wall thickening',
+      organs: {
+        gall_bladder: [
+          { presetId: 'gb_stone', values: { count: 'multiple', size: '14' } },
+          { presetId: 'gb_cholecystitis', values: { size: '5' } },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'wa_cld_combo',
+      label: 'CLD + PHTN + Ascites',
+      description: 'Decompensated CLD with portal hypertension, splenomegaly & ascites',
+      organs: {
+        liver: [
+          { presetId: 'liver_cld', values: {} },
+          { presetId: 'liver_portal_htn', values: { size: '14.5' } },
+        ],
+        spleen: [{ presetId: 'spleen_enlarged', values: { size: '14.2' } }],
+        peritoneum: [{ presetId: 'perit_ascites', values: { grade: 'Moderate' } }],
+      },
+      adviceList: ['Clinical correlation is advised.', 'Correlate with LFT and fasting lipid profile.'],
+    },
+    {
+      id: 'wa_dengue_leak',
+      label: 'Dengue Plasma Leak',
+      description: 'Edematous GB wall + right pleural effusion + mild ascites',
+      organs: {
+        gall_bladder: [{ presetId: 'gb_wall_edema', values: { size: '6.5' } }],
+        peritoneum: [
+          { presetId: 'perit_pleural', values: { grade: 'Mild', side: 'Right' } },
+          { presetId: 'perit_ascites', values: { grade: 'Mild' } },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
       id: 'wa_bph_pvr',
       label: 'BPH + PVR',
       description: 'Grade I prostatomegaly with significant post-void residual urine',
@@ -93,6 +132,200 @@ export const QUICK_MACROS_BY_TEMPLATE: Record<string, QuickMacro[]> = {
         ],
       },
       adviceList: ['Clinical correlation is advised.', 'Urine R/M/E & C/S correlation is advised.'],
+    },
+  ],
+  hbs: [
+    {
+      id: 'hbs_normal',
+      label: 'All Normal',
+      description: 'Normal Hepatobiliary System (HBS) study',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'hbs_fatty_1',
+      label: 'Fatty Liver Gr-I',
+      description: 'Grade I fatty liver, rest of HBS normal',
+      organs: {
+        liver: [{ presetId: 'liver_fatty', values: { liverSize: 'normal in size', grade: 'Grade I' } }],
+      },
+      adviceList: ['Correlate with LFT and fasting lipid profile.'],
+    },
+    {
+      id: 'hbs_stone',
+      label: 'Cholelithiasis',
+      description: 'Gallbladder calculus, normal CBD & liver',
+      organs: {
+        gall_bladder: [{ presetId: 'gb_stone', values: { count: 'multiple', size: '12' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'hbs_calc_chole',
+      label: 'Calculous Cholecystitis',
+      description: 'Gallstone with edematous thickened GB wall',
+      organs: {
+        gall_bladder: [
+          { presetId: 'gb_stone', values: { count: 'single', size: '15' } },
+          { presetId: 'gb_cholecystitis', values: { size: '5' } },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'hbs_hepatitis',
+      label: 'Acute Hepatitis',
+      description: 'Acute hepatitis with reactive GB wall edema',
+      organs: {
+        liver: [{ presetId: 'liver_hepatitis', values: {} }],
+        gall_bladder: [{ presetId: 'gb_wall_edema', values: { size: '6' } }],
+      },
+      adviceList: ['Correlate with LFT and fasting lipid profile.'],
+    },
+  ],
+  follicular_monitoring: [
+    {
+      id: 'fm_baseline_normal',
+      label: 'Baseline / Antral',
+      description: 'Small baseline antral follicles bilaterally',
+      requiredSex: 'Female',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'fm_rt_dominant',
+      label: 'Rt Dominant Follicle',
+      description: 'Right mature follicle (19.5 mm) + trilaminar ET (9.5 mm)',
+      requiredSex: 'Female',
+      organs: {
+        fm_uterus_et: [
+          { presetId: 'fm_trilaminar_et', values: { size: '9.5', pattern: 'trilaminar (triple-line)' } },
+        ],
+        fm_right_ovary: [{ presetId: 'fm_ro_dominant', values: { size: '19.5' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'fm_lt_dominant',
+      label: 'Lt Dominant Follicle',
+      description: 'Left mature follicle (19.0 mm) + trilaminar ET (9.2 mm)',
+      requiredSex: 'Female',
+      organs: {
+        fm_uterus_et: [
+          { presetId: 'fm_trilaminar_et', values: { size: '9.2', pattern: 'trilaminar (triple-line)' } },
+        ],
+        fm_left_ovary: [{ presetId: 'fm_lo_dominant', values: { size: '19.0' } }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'fm_recent_ovulation',
+      label: 'Recent Ovulation (Rt)',
+      description: 'Collapsed corpus luteum + secretory ET + minimal POD fluid',
+      requiredSex: 'Female',
+      organs: {
+        fm_uterus_et: [
+          {
+            presetId: 'fm_trilaminar_et',
+            values: { size: '10.5', pattern: 'homogeneous secretory (post-ovulatory)' },
+          },
+        ],
+        fm_right_ovary: [{ presetId: 'fm_ro_ovulated', values: { size: '16' } }],
+        fm_pod: [{ presetId: 'fm_pod_ovulatory', values: {} }],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+  ],
+  obs_doppler_bpp: [
+    {
+      id: 'dop_normal',
+      label: 'Normal Doppler + BPP 8/8',
+      description: 'Normal UA, MCA, UtA Doppler & Biophysical Profile 8/8',
+      requiredSex: 'Female',
+      organs: {},
+      pregnancy: {
+        fetalNumber: 'Single',
+        presentation: 'Cephalic',
+        cardiacActivity: 'Present',
+        liquorVolume: 'Adequate',
+      },
+      adviceList: [],
+    },
+    {
+      id: 'dop_fgr_brain_sparing',
+      label: 'FGR + Brain Sparing',
+      description: 'IUGR with elevated UA PI & fetal cerebral redistribution (CPR < 1.0)',
+      requiredSex: 'Female',
+      organs: {
+        pp_fetus: [{ presetId: 'pp_iugr', values: { fetus: 'Single / Both' } }],
+        dop_vessels: [
+          { presetId: 'dop_ua_increased', values: { pi: '1.45', sd: '4.2' } },
+          { presetId: 'dop_brain_sparing', values: { mcaPi: '1.05', cpr: '0.72' } },
+        ],
+      },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+    {
+      id: 'dop_aedf_low_bpp',
+      label: 'AEDF + Equivocal BPP',
+      description: 'Absent end-diastolic flow in UA with BPP 6/8',
+      requiredSex: 'Female',
+      organs: {
+        dop_vessels: [{ presetId: 'dop_aedf', values: {} }],
+        dop_bpp: [
+          {
+            presetId: 'bpp_equivocal',
+            values: {
+              score: '6/8',
+              param: 'absent fetal breathing episode during 30-min observation',
+            },
+          },
+        ],
+      },
+      adviceList: ['Obstetrician review is advised.'],
+    },
+  ],
+  chest_pleura: [
+    {
+      id: 'ch_normal',
+      label: 'Normal Pleura',
+      description: 'Bilateral clear pleural spaces, no effusion',
+      organs: {},
+      adviceList: [],
+    },
+    {
+      id: 'ch_rt_effusion',
+      label: 'Rt Pleural Effusion',
+      description: 'Moderate right pleural effusion (~380 ml)',
+      organs: {
+        ch_right: [
+          {
+            presetId: 'ch_r_effusion',
+            values: { grade: 'Moderate', vol: '380', mark: 'free-flowing' },
+          },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
+    },
+    {
+      id: 'ch_bilat_effusion',
+      label: 'Bilateral Effusion',
+      description: 'Bilateral pleural effusion',
+      organs: {
+        ch_right: [
+          {
+            presetId: 'ch_r_effusion',
+            values: { grade: 'Moderate', vol: '350', mark: 'free-flowing' },
+          },
+        ],
+        ch_left: [
+          {
+            presetId: 'ch_l_effusion',
+            values: { grade: 'Mild', vol: '180', mark: 'free-flowing' },
+          },
+        ],
+      },
+      adviceList: ['Clinical correlation is advised.'],
     },
   ],
   kub_pvr: [

@@ -13,8 +13,10 @@ import {
   CornerDownLeft,
   X,
   FileCheck2,
+  Stethoscope,
 } from 'lucide-react';
 import type {
+  CustomPresetRecord,
   OrganDefinition,
   PatientSex,
   SavedReportRecord,
@@ -23,9 +25,11 @@ import type {
 import { parseLocalShorthand, type LocalParseResult } from '../utils/shorthandParser';
 import {
   isSubstantialFreeTextClinicalNote,
+  searchDiseasesLocally,
   searchHistoryReportsLocally,
   searchMacrosLocally,
   searchTemplatesLocally,
+  type DiseaseSearchSuggestion,
 } from '../utils/smartSearch';
 import { getMacrosForTemplate, type QuickMacro } from '../data/quickMacros';
 import { formatDisplayDate } from '../utils/biometry';
@@ -77,6 +81,13 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 type CommandSuggestionItem =
   | {
       id: string;
+      kind: 'select_disease';
+      title: string;
+      subtitle: string;
+      disease: DiseaseSearchSuggestion;
+    }
+  | {
+      id: string;
       kind: 'local_shorthand';
       title: string;
       subtitle: string;
@@ -120,10 +131,12 @@ interface QuickCommandBarProps {
   reports: SavedReportRecord[];
   onOpenHistoryReport: (record: SavedReportRecord) => void;
   visibleOrgans: OrganDefinition[];
+  customPresets?: CustomPresetRecord[];
   patientSex: PatientSex;
   scanDate: string;
   isOnline: boolean;
   activeMacroId: string | null;
+  onSelectDiseaseSuggestion?: (disease: DiseaseSearchSuggestion) => void;
   onApplyLocalParse: (result: LocalParseResult) => void;
   onApplyAiFallback: (
     updates: AiQuickFillUpdate[],
@@ -146,10 +159,12 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
   reports,
   onOpenHistoryReport,
   visibleOrgans,
+  customPresets,
   patientSex,
   scanDate,
   isOnline,
   activeMacroId,
+  onSelectDiseaseSuggestion,
   onApplyLocalParse,
   onApplyAiFallback,
   onApplyMacro,
@@ -190,6 +205,18 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
     });
   }, [trimmedQuery, template, visibleOrgans, patientSex, scanDate]);
 
+  const matchedDiseases = useMemo(
+    () =>
+      searchDiseasesLocally({
+        rawQuery: trimmedQuery,
+        activeTemplate: template,
+        visibleOrgans,
+        allTemplates,
+        customPresets,
+      }),
+    [trimmedQuery, template, visibleOrgans, allTemplates, customPresets]
+  );
+
   const matchedTemplates = useMemo(
     () => searchTemplatesLocally(trimmedQuery, allTemplates),
     [trimmedQuery, allTemplates]
@@ -222,14 +249,57 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
       return items;
     }
 
-    // 1. Confident 0ms local shorthand findings take top priority
-    if (liveLocalParse?.confident) {
+    const currentDiseases = matchedDiseases.filter((d) => d.isCurrentTemplate);
+    const crossDiseases = matchedDiseases.filter((d) => !d.isCurrentTemplate);
+    const hasNumericOrMultiShorthand =
+      Boolean(liveLocalParse?.confident) &&
+      (/\d/.test(trimmedQuery) ||
+        trimmedQuery.includes(',') ||
+        trimmedQuery.includes('+') ||
+        (liveLocalParse?.summaryParts.length ?? 0) > 1);
+
+    // 1. If user typed multi-shorthand or measurement shorthand (e.g. "fl2 gs12", "crl 24"), show instant parse first
+    if (hasNumericOrMultiShorthand && liveLocalParse) {
       items.push({
         id: 'local-confident',
         kind: 'local_shorthand',
         title: `Apply Findings: ${liveLocalParse.summaryParts.join(' · ') || 'Update Report'}`,
-        subtitle: 'Instant 0ms local clinical parser · No cloud call',
+        subtitle: 'Instant 0ms clinical shorthand',
         result: liveLocalParse,
+      });
+    }
+
+    // 2. 2-Letter Instant Disease Suggestions in current template (Top priority for 2+ character queries!)
+    for (const d of currentDiseases) {
+      const fieldHints = (d.preset.fields ?? []).map((f) => f.label).join(', ');
+      items.push({
+        id: `dis-${d.id}`,
+        kind: 'select_disease',
+        title: d.preset.label,
+        subtitle: `${d.organLabel}${fieldHints ? ` · Inputs: ${fieldHints}` : ' · 1-Click Add'}`,
+        disease: d,
+      });
+    }
+
+    // 3. Single-keyword confident local shorthand (if not already shown above and no direct disease matched)
+    if (liveLocalParse?.confident && !hasNumericOrMultiShorthand && currentDiseases.length === 0) {
+      items.push({
+        id: 'local-confident',
+        kind: 'local_shorthand',
+        title: `Apply Findings: ${liveLocalParse.summaryParts.join(' · ') || 'Update Report'}`,
+        subtitle: 'Instant 0ms local clinical parser',
+        result: liveLocalParse,
+      });
+    }
+
+    // 4. Cross-template disease matches (switches template + adds disease in 1 click)
+    for (const d of crossDiseases.slice(0, 4)) {
+      items.push({
+        id: `dis-cross-${d.id}`,
+        kind: 'select_disease',
+        title: `${d.preset.label}`,
+        subtitle: `Switch to ${d.templateShortTitle} → ${d.organLabel}`,
+        disease: d,
       });
     }
 
@@ -298,6 +368,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
     trimmedQuery,
     macros,
     activeMacroId,
+    matchedDiseases,
     liveLocalParse,
     matchedTemplates,
     template.id,
@@ -413,6 +484,19 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
 
   const executeSuggestion = (item: CommandSuggestionItem) => {
     setStatusNotice(null);
+    if (item.kind === 'select_disease') {
+      onSelectDiseaseSuggestion?.(item.disease);
+      setCommand('');
+      setIsOpen(false);
+      setStatusNotice({
+        tone: 'ok',
+        text: item.disease.isCurrentTemplate
+          ? `Added ${item.disease.preset.label} under ${item.disease.organLabel}`
+          : `Switched to ${item.disease.templateShortTitle} & added ${item.disease.preset.label}`,
+      });
+      return;
+    }
+
     if (item.kind === 'local_shorthand') {
       onApplyLocalParse(item.result);
       setCommand('');
@@ -467,7 +551,14 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
     if (!trimmed) return;
     setStatusNotice(null);
 
-    // 1. Always evaluate 0ms local shorthand first
+    // 1. If popover is open and user highlighted a specific Disease / Template / History / Macro suggestion, execute it immediately!
+    const highlighted = suggestions[activeIndex];
+    if (isOpen && highlighted && highlighted.kind === 'select_disease') {
+      executeSuggestion(highlighted);
+      return;
+    }
+
+    // 2. Evaluate 0ms local shorthand (e.g. "fl2 gs12", "crl 24", "all normal")
     const local = parseLocalShorthand({
       input: trimmed,
       template,
@@ -487,8 +578,19 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
       return;
     }
 
-    // 2. If popover is open and user selected a specific non-AI suggestion, execute it at 0ms
-    const highlighted = suggestions[activeIndex];
+    // 3. Direct 2-letter disease match fallback even if popover wasn't navigated
+    if (matchedDiseases.length > 0) {
+      executeSuggestion({
+        id: `dis-${matchedDiseases[0].id}`,
+        kind: 'select_disease',
+        title: matchedDiseases[0].preset.label,
+        subtitle: matchedDiseases[0].organLabel,
+        disease: matchedDiseases[0],
+      });
+      return;
+    }
+
+    // 4. Other non-AI suggestion highlighted
     if (isOpen && highlighted && highlighted.kind !== 'ask_ai') {
       executeSuggestion(highlighted);
       return;
@@ -717,7 +819,7 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
                   setIsOpen(true);
                 }}
                 onKeyDown={handleInputKeyDown}
-                placeholder='Search templates, patients, macros or type "fatty liver g2", "fl2 gs12"...'
+                placeholder='Type 2+ letters to find any disease (e.g. "fa", "ch", "st", "fi") or search patient/template...'
                 className="h-9 w-full rounded-lg bg-slate-50/70 pl-10 pr-16 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none"
               />
 
@@ -785,6 +887,39 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
               )}
             </button>
           </form>
+
+          {/* Always-Visible 1-Click Quick Cases & Clinical Combos Strip */}
+          {macros.length > 0 && (
+            <div
+              className="mt-1.5 flex items-center gap-1 overflow-x-auto pt-1 border-t border-slate-100 pb-0.5 clinical-scroll"
+              aria-label={`1-Click Quick Cases for ${template.shortTitle}`}
+            >
+              <span className="shrink-0 inline-flex items-center gap-1 pr-1 text-[10.5px] font-bold text-teal-800">
+                <Zap className="h-3 w-3 text-teal-600" aria-hidden="true" />
+                1-Click:
+              </span>
+              {macros.map((macro) => {
+                const active = activeMacroId === macro.id;
+                return (
+                  <button
+                    key={macro.id}
+                    type="button"
+                    onClick={() => onApplyMacro(macro)}
+                    title={macro.description}
+                    className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-xs'
+                        : macro.id.endsWith('_normal')
+                          ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80 hover:bg-emerald-100'
+                          : 'bg-slate-100/90 text-slate-700 ring-1 ring-slate-200/70 hover:bg-teal-50 hover:text-teal-900 hover:ring-teal-300'
+                    }`}
+                  >
+                    {macro.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Inline Feedback Notice */}
           {statusNotice && (
@@ -892,28 +1027,44 @@ export const QuickCommandBar: React.FC<QuickCommandBarProps> = ({
                 {suggestions.map((item, idx) => {
                   const focused = idx === activeIndex;
                   const Icon =
-                    item.kind === 'local_shorthand'
-                      ? Zap
-                      : item.kind === 'switch_template'
-                        ? LayoutTemplate
-                        : item.kind === 'open_report'
-                          ? UserRound
-                          : item.kind === 'apply_macro'
-                            ? FileCheck2
-                            : Sparkles;
-                  const iconBoxClass =
-                    item.kind === 'local_shorthand'
-                      ? 'bg-emerald-100/90 text-emerald-700 ring-emerald-200/80'
-                      : item.kind === 'apply_macro'
-                        ? 'bg-teal-100/90 text-teal-700 ring-teal-200/80'
+                    item.kind === 'select_disease'
+                      ? Stethoscope
+                      : item.kind === 'local_shorthand'
+                        ? Zap
                         : item.kind === 'switch_template'
-                          ? 'bg-violet-100/90 text-violet-700 ring-violet-200/80'
+                          ? LayoutTemplate
                           : item.kind === 'open_report'
-                            ? 'bg-sky-100/90 text-sky-700 ring-sky-200/80'
-                            : 'bg-amber-100/90 text-amber-700 ring-amber-200/80';
+                            ? UserRound
+                            : item.kind === 'apply_macro'
+                              ? FileCheck2
+                              : Sparkles;
+                  const iconBoxClass =
+                    item.kind === 'select_disease'
+                      ? item.disease.isCurrentTemplate
+                        ? 'bg-rose-100/90 text-rose-700 ring-rose-200/80'
+                        : 'bg-indigo-100/90 text-indigo-700 ring-indigo-200/80'
+                      : item.kind === 'local_shorthand'
+                        ? 'bg-emerald-100/90 text-emerald-700 ring-emerald-200/80'
+                        : item.kind === 'apply_macro'
+                          ? 'bg-teal-100/90 text-teal-700 ring-teal-200/80'
+                          : item.kind === 'switch_template'
+                            ? 'bg-violet-100/90 text-violet-700 ring-violet-200/80'
+                            : item.kind === 'open_report'
+                              ? 'bg-sky-100/90 text-sky-700 ring-sky-200/80'
+                              : 'bg-amber-100/90 text-amber-700 ring-amber-200/80';
 
                   const tagInfo =
-                    item.kind === 'switch_template'
+                    item.kind === 'select_disease'
+                      ? item.disease.isCurrentTemplate
+                        ? {
+                            label: item.disease.organLabel,
+                            cls: 'bg-rose-50 text-rose-700 ring-rose-200/80',
+                          }
+                        : {
+                            label: item.disease.templateShortTitle,
+                            cls: 'bg-indigo-50 text-indigo-700 ring-indigo-200/80',
+                          }
+                      : item.kind === 'switch_template'
                       ? {
                           label: item.isCurrent ? 'Active' : 'Template',
                           cls: item.isCurrent

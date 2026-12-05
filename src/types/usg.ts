@@ -57,6 +57,8 @@ export interface AbnormalPreset {
   incompatibleWith?: string[];
   /** When true, exclusivity/incompatibility only triggers if side ('Right'/'Left'/'Bilateral') overlaps */
   sideExclusive?: boolean;
+  /** Optional contextual clinical advice suggestions shown as 1-click pills when this preset is active */
+  suggestedAdvice?: string[];
   isCustom?: boolean;
 }
 
@@ -136,7 +138,7 @@ export interface KubPvrData {
   postVoidMl: string;
 }
 
-export type EddMode = 'auto' | 'msd' | 'crl' | 'bpd' | 'fl' | 'lmp' | 'manual';
+export type EddMode = 'auto' | 'msd' | 'crl' | 'bpd' | 'fl' | 'lmp' | 'prev_scan' | 'manual';
 
 export interface TwinFetusBiometry {
   bpdMm: string;
@@ -181,6 +183,10 @@ export interface PregnancyBiometryData {
   eddMode: EddMode;
   manualEdd: string; // YYYY-MM-DD
   manualGa: string;
+  /** Optional Previous Early Scan reference for Expected GA Today & growth lag calculation */
+  prevScanDate?: string;
+  prevScanGaWeeks?: string;
+  prevScanGaDays?: string;
   fetalNumber: string;
   presentation: string;
   fetalMovements: string;
@@ -261,6 +267,8 @@ export interface ChamberHeader {
 export type ProfileMode = 'individual' | 'diagnostic_center';
 export type PrintMode = 'blank_a4' | 'preprinted_pad';
 
+export type ImpressionHeading = 'Impression' | 'Comments' | 'Opinion';
+
 export interface PrintSettings {
   mode: PrintMode;
   padTopMarginMm: number;
@@ -269,6 +277,7 @@ export interface PrintSettings {
   fitToOnePage: boolean;
   showSignature: boolean;
   showPreparedDate: boolean;
+  impressionHeading?: ImpressionHeading;
 }
 
 export interface AppSettings {

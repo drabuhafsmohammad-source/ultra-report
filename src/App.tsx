@@ -59,6 +59,7 @@ import { SuperAdminModal } from './components/SuperAdminModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import type { QuickMacro } from './data/quickMacros';
 import type { LocalParseResult } from './utils/shorthandParser';
+import type { DiseaseSearchSuggestion } from './utils/smartSearch';
 import type { CommercialStateSnapshot } from './types/commercial';
 import { computeLicenseAccessState } from './utils/commercialLogic';
 import {
@@ -68,6 +69,7 @@ import {
 } from './utils/commercialStore';
 import { subscribeFirebaseAuthUser } from './utils/firebaseClient';
 import { computeDeviceFingerprintHash } from './utils/deviceFingerprint';
+import { loadPersonalGeminiKey, runByokPolishText } from './utils/aiClient';
 
 const DEFAULT_ORGAN: OrganState = {
   status: 'normal',
@@ -346,6 +348,8 @@ export default function App() {
   const isFemaleOnlyTemplate =
     activeTemplate.kind === 'early_pregnancy' ||
     activeTemplate.id === 'abortion_loss' ||
+    activeTemplate.id === 'follicular_monitoring' ||
+    activeTemplate.id === 'obs_doppler_bpp' ||
     activeTemplate.kind === 'pregnancy_profile' ||
     activeTemplate.kind === 'whole_abdomen_pregnancy' ||
     activeTemplate.kind === 'postpartum';
@@ -461,6 +465,33 @@ export default function App() {
       ? draft.impressionOverride
       : autoImpression.formattedText;
 
+  const recommendedAdvice = useMemo(() => {
+    const rec = new Set<string>();
+    for (const organ of visibleOrgans) {
+      const st = draft.organs[organ.id];
+      if (!st || st.excluded || st.status !== 'abnormal') continue;
+      for (const sp of st.selectedPresets) {
+        const pDef = organ.presets.find((p) => p.id === sp.presetId);
+        for (const adv of pDef?.suggestedAdvice ?? []) {
+          rec.add(adv);
+        }
+        if (/liver|gb_|hbs_/.test(sp.presetId)) {
+          rec.add('Correlate with LFT and fasting lipid profile.');
+        } else if (/rpd|contracted|adpkd|pyelo|staghorn/.test(sp.presetId)) {
+          rec.add('Correlate with renal function tests (RFT).');
+        } else if (/cystitis|stone|pvr|pyelo|hun/.test(sp.presetId)) {
+          rec.add('Urine R/M/E & C/S correlation is advised.');
+        } else if (/^th_/.test(sp.presetId)) {
+          rec.add('Correlate with thyroid function tests (TSH, FT4).');
+        } else if (/^ep_|^pp_|^ab_|^post_/.test(sp.presetId)) {
+          rec.add('Obstetrician review is advised.');
+        }
+      }
+    }
+    if (rec.size > 0) rec.add('Clinical correlation is advised.');
+    return Array.from(rec);
+  }, [visibleOrgans, draft.organs]);
+
   const generatedFindingsPlainText = useMemo(
     () => renderedOrgans.map((o) => `${o.label}: ${o.classicText}`).join('\n'),
     [renderedOrgans]
@@ -512,7 +543,50 @@ export default function App() {
   );
 
   const resetDraftForNextPatient = useCallback(
-    (toastText: string) => {
+    (toastText: string, completedId?: string) => {
+      const nextQueued = reports
+        .filter(
+          (r) =>
+            r.status === 'draft' &&
+            r.id !== draft.id &&
+            r.id !== completedId &&
+            r.patient.date === todayIso() &&
+            Boolean(r.patient.name.trim())
+        )
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+
+      if (nextQueued) {
+        setDraft({
+          id: nextQueued.id,
+          templateId: nextQueued.templateId,
+          format: nextQueued.format,
+          patient: nextQueued.patient,
+          organs: nextQueued.organs,
+          kubPvr: nextQueued.kubPvr,
+          pregnancy: nextQueued.pregnancy,
+          postpartum: nextQueued.postpartum ?? {
+            deliveryMode: 'Post-NVD',
+            deliveryDate: '',
+            postpartumDays: '',
+          },
+          breast: nextQueued.breast ?? {
+            side: 'Bilateral',
+            birads: 'BI-RADS 1: Negative',
+          },
+          softTissue: nextQueued.softTissue ?? { site: '' },
+          adviceList: nextQueued.adviceList,
+          customAdvice: nextQueued.customAdvice,
+          impressionOverride: nextQueued.impressionOverride,
+          findingsManualOverride: nextQueued.findingsManualOverride,
+          activeDoctorId: draft.activeDoctorId,
+          activeChamberId: draft.activeChamberId,
+        });
+        setActiveMacroId(null);
+        setCameFromSex(false);
+        showToast(`Loaded next patient from queue: ${nextQueued.patient.name}`);
+        return;
+      }
+
       const fresh = createFreshDraft(settings, draft.templateId);
       fresh.format = draft.format;
       fresh.activeDoctorId = draft.activeDoctorId;
@@ -525,7 +599,7 @@ export default function App() {
         document.getElementById('patient-name')?.focus();
       });
     },
-    [settings, draft.templateId, draft.format, draft.activeDoctorId, draft.activeChamberId, showToast]
+    [reports, settings, draft.id, draft.templateId, draft.format, draft.activeDoctorId, draft.activeChamberId, showToast]
   );
 
   const handlePrint = useCallback(() => {
@@ -643,6 +717,8 @@ export default function App() {
     const isFemaleDefault =
       templateId === 'early_pregnancy' ||
       templateId === 'abortion_loss' ||
+      templateId === 'follicular_monitoring' ||
+      templateId === 'obs_doppler_bpp' ||
       templateId === 'pregnancy_profile' ||
       templateId === 'whole_abdomen_pregnancy' ||
       templateId === 'postpartum' ||
@@ -707,10 +783,37 @@ export default function App() {
           };
         }
       }
+      let nextBreast = prev.breast;
+      let nextPatient = prev.patient;
+      if (prev.templateId === 'breast') {
+        const allBreastPresets = Object.entries(nextOrgans).flatMap(([, st]) =>
+          st?.status === 'abnormal' ? st.selectedPresets.map((p) => p.presetId) : []
+        );
+        if (
+          allBreastPresets.includes('br_gynecomastia') ||
+          allBreastPresets.includes('br_skin_gynecomastia')
+        ) {
+          nextPatient = { ...prev.patient, sex: 'Male' };
+        }
+        if (allBreastPresets.includes('br_malignant')) {
+          if (
+            !prev.breast.birads.startsWith('BI-RADS 4') &&
+            !prev.breast.birads.startsWith('BI-RADS 5')
+          ) {
+            nextBreast = { ...prev.breast, birads: 'BI-RADS 4: Suspicious' };
+          }
+        } else if (allBreastPresets.length > 0 && prev.breast.birads === 'BI-RADS 1: Negative') {
+          nextBreast = { ...prev.breast, birads: 'BI-RADS 2: Benign' };
+        } else if (allBreastPresets.length === 0 && prev.breast.birads === 'BI-RADS 2: Benign') {
+          nextBreast = { ...prev.breast, birads: 'BI-RADS 1: Negative' };
+        }
+      }
       return {
         ...prev,
         organs: nextOrgans,
         pregnancy: nextPregnancy,
+        breast: nextBreast,
+        patient: nextPatient,
       };
     });
   };
@@ -880,27 +983,25 @@ export default function App() {
       showToast('AI Polish requires an internet connection.', 'error');
       return null;
     }
+    if (!loadPersonalGeminiKey()) {
+      setSettingsInitialTab('ai');
+      setSettingsOpen(true);
+      showToast('Add your free Gemini API Key in Settings → AI Key to use AI Polish.', 'error');
+      return null;
+    }
     const mode: 'finding' | 'impression' =
       explicitMode ?? (labelOrMode === 'impression' ? 'impression' : 'finding');
     try {
-      const resp = await fetch('/api/ai/polish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          organLabel: mode === 'finding' ? labelOrMode : 'Impression',
-          mode,
-        }),
+      const polished = await runByokPolishText({
+        text,
+        organLabel: mode === 'finding' ? labelOrMode : 'Impression',
+        mode,
       });
-      const data = await resp.json();
-      if (!resp.ok) {
-        showToast(data?.error || 'AI Polish failed.', 'error');
-        return null;
-      }
       showToast('Text polished into standard radiology phrasing.');
-      return typeof data.polished === 'string' ? data.polished : null;
-    } catch {
-      showToast('Unable to reach AI Polish endpoint.', 'error');
+      return polished;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach Gemini API.';
+      showToast(msg, 'error');
       return null;
     }
   };
@@ -1103,6 +1204,164 @@ export default function App() {
     [reports]
   );
 
+  const waitingQueue = useMemo(
+    () =>
+      reports
+        .filter(
+          (r) =>
+            r.status === 'draft' &&
+            r.id !== draft.id &&
+            r.patient.date === todayIso() &&
+            Boolean(r.patient.name.trim())
+        )
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [reports, draft.id]
+  );
+
+  const handleAddQueuePatient = useCallback(
+    (params: {
+      name: string;
+      age: string;
+      sex: 'Male' | 'Female' | 'Other';
+      templateId: string;
+      referredBy: string;
+    }) => {
+      const tpl = allTemplates.find((t) => t.id === params.templateId) ?? allTemplates[0];
+      const fresh = createFreshDraft(settings, tpl.id);
+      const nowIso = new Date().toISOString();
+      const queuedRecord: SavedReportRecord = {
+        ...fresh,
+        patient: {
+          ...fresh.patient,
+          name: params.name,
+          age: params.age,
+          sex: params.sex,
+          referredBy: params.referredBy,
+          date: todayIso(),
+        },
+        activeDoctorId: draft.activeDoctorId,
+        activeChamberId: draft.activeChamberId,
+        status: 'draft',
+        templateName: tpl.name,
+        impressionPreview: 'Waiting in queue',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      reportsModifiedRef.current = true;
+      setReports((prev) => [queuedRecord, ...prev]);
+      showToast(`Added ${params.name} (${tpl.shortTitle}) to Waiting Queue.`);
+    },
+    [allTemplates, settings, draft.activeDoctorId, draft.activeChamberId, showToast]
+  );
+
+  const referringDoctors = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const r of reports) {
+      const ref = r.patient.referredBy?.trim();
+      if (ref && ref.toLowerCase() !== 'self' && !seen.has(ref.toLowerCase())) {
+        seen.add(ref.toLowerCase());
+        list.push(ref);
+      }
+      if (list.length >= 25) break;
+    }
+    return list;
+  }, [reports]);
+
+  const handleSelectDiseaseSuggestion = useCallback(
+    (suggestion: DiseaseSearchSuggestion) => {
+      const defaults: Record<string, string> = {};
+      for (const field of suggestion.preset.fields ?? []) {
+        defaults[field.key] = field.defaultValue ?? '';
+      }
+
+      if (!suggestion.isCurrentTemplate) {
+        const targetTpl = allTemplates.find((t) => t.id === suggestion.templateId);
+        if (!targetTpl) return;
+        const fresh = createFreshDraft(settings, targetTpl.id);
+        const organDef = targetTpl.organs.find((o) => o.id === suggestion.organId);
+        const requiredSex =
+          organDef?.sexFilter ??
+          (targetTpl.id === 'scrotum'
+            ? 'Male'
+            : targetTpl.kind === 'early_pregnancy' ||
+                targetTpl.id === 'abortion_loss' ||
+                targetTpl.kind === 'pregnancy_profile' ||
+                targetTpl.id === 'obs_doppler_bpp' ||
+                targetTpl.id === 'follicular_monitoring' ||
+                targetTpl.kind === 'whole_abdomen_pregnancy' ||
+                targetTpl.kind === 'postpartum' ||
+                targetTpl.kind === 'breast'
+              ? 'Female'
+              : draft.patient.sex);
+        setActiveMacroId(null);
+        setDraft((prev) => ({
+          ...prev,
+          templateId: targetTpl.id,
+          organs: {
+            ...fresh.organs,
+            [suggestion.organId]: {
+              status: 'abnormal',
+              excluded: false,
+              measurement: '',
+              selectedPresets: [{ presetId: suggestion.preset.id, values: defaults }],
+              customFinding: '',
+              customImpression: '',
+            },
+          },
+          kubPvr: fresh.kubPvr,
+          pregnancy: fresh.pregnancy,
+          postpartum: fresh.postpartum,
+          breast: fresh.breast,
+          softTissue: fresh.softTissue,
+          adviceList: fresh.adviceList,
+          impressionOverride: null,
+          findingsManualOverride: null,
+          patient: {
+            ...prev.patient,
+            sex: requiredSex,
+          },
+        }));
+      } else {
+        const organDef = activeTemplate.organs.find((o) => o.id === suggestion.organId);
+        if (!organDef) return;
+        const allPresets = getMergedPresetsForOrgan(activeTemplate.id, organDef, customPresets);
+        if (organDef.sexFilter && draft.patient.sex !== organDef.sexFilter) {
+          setDraft((prev) => ({
+            ...prev,
+            patient: { ...prev.patient, sex: organDef.sexFilter! },
+          }));
+        }
+        handleUpdateOrgan(organDef.id, (prev) => ({
+          ...prev,
+          excluded: false,
+          status: 'abnormal',
+          selectedPresets: mergePresetWithConflicts(
+            prev.selectedPresets,
+            { presetId: suggestion.preset.id, values: defaults },
+            allPresets
+          ),
+        }));
+      }
+
+      window.setTimeout(() => {
+        const rowEl = document.querySelector(`[data-testid="organ-row-${suggestion.organId}"]`);
+        rowEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const firstInput = (suggestion.preset.fields ?? []).find((f) => f.type !== 'select');
+        if (firstInput) {
+          const inputEl = document.getElementById(
+            `${suggestion.organId}-${suggestion.preset.id}-${firstInput.key}`
+          );
+          if (inputEl instanceof HTMLInputElement) {
+            inputEl.focus();
+            inputEl.select();
+          }
+        }
+      }, 45);
+    },
+    [activeTemplate, allTemplates, customPresets, draft.patient.sex, settings]
+  );
+
   const accountPillLabel = commercialState.currentUser
     ? commercialState.currentUser.role === 'super_admin'
       ? 'Super Admin'
@@ -1191,10 +1450,12 @@ export default function App() {
             reports={reports}
             onOpenHistoryReport={(rec) => handleLoadHistoryReport(rec, 'edit')}
             visibleOrgans={visibleOrgans}
+            customPresets={customPresets}
             patientSex={draft.patient.sex}
             scanDate={draft.patient.date}
             isOnline={isOnline}
             activeMacroId={activeMacroId}
+            onSelectDiseaseSuggestion={handleSelectDiseaseSuggestion}
             onApplyLocalParse={handleApplyLocalParse}
             onApplyAiFallback={handleApplyQuickFill}
             onApplyMacro={handleApplyMacro}
@@ -1212,6 +1473,31 @@ export default function App() {
             }}
           />
 
+          {waitingQueue.length > 0 && (
+            <div
+              className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-teal-200/80 bg-white px-3 py-1.5 shadow-xs clinical-scroll"
+              aria-label="Today's Waiting Queue"
+            >
+              <span className="shrink-0 text-[11px] font-bold text-teal-800">
+                Waiting Queue ({waitingQueue.length}):
+              </span>
+              {waitingQueue.map((qRec, idx) => (
+                <button
+                  key={qRec.id}
+                  type="button"
+                  onClick={() => handleLoadHistoryReport(qRec, 'edit')}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50/70 px-2 py-0.5 text-xs font-semibold text-teal-950 hover:bg-teal-100 cursor-pointer"
+                >
+                  <span className="text-[10px] font-mono-tabular text-teal-700">{idx + 1}.</span>
+                  <span>{qRec.patient.name}</span>
+                  <span className="text-[10px] font-normal text-slate-500">
+                    ({allTemplates.find((t) => t.id === qRec.templateId)?.shortTitle || qRec.templateName})
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <PatientInfoForm
             patient={draft.patient}
             onChangePatient={(patch) =>
@@ -1222,10 +1508,7 @@ export default function App() {
             }
             settings={settings}
             femaleOnly={isFemaleOnlyTemplate}
-            onTabFromSex={() => {
-              setCameFromSex(true);
-              document.getElementById('quick-command-input')?.focus();
-            }}
+            referringDoctors={referringDoctors}
           />
 
           <SpecializedScanPanels
@@ -1292,6 +1575,48 @@ export default function App() {
                   ...(patch.cervixLengthCm !== undefined ? { omitCervixLength: false } : {}),
                 };
                 let nextOrgans = prev.organs;
+                if (patch.placentaLowerEdge !== undefined && prev.organs.pp_placenta !== undefined || patch.placentaLowerEdge !== undefined && (activeTemplate.kind === 'pregnancy_profile' || activeTemplate.kind === 'whole_abdomen_pregnancy')) {
+                  const curPlac = nextOrgans.pp_placenta ?? DEFAULT_ORGAN;
+                  if (
+                    patch.placentaLowerEdge === 'Covering internal os' ||
+                    patch.placentaLowerEdge === 'Reaching internal os' ||
+                    patch.placentaLowerEdge === 'Low-lying'
+                  ) {
+                    const mappedType =
+                      patch.placentaLowerEdge === 'Covering internal os'
+                        ? 'Complete'
+                        : patch.placentaLowerEdge === 'Reaching internal os'
+                          ? 'Marginal'
+                          : 'Low-lying';
+                    const existingNonPrevia = curPlac.selectedPresets.filter(
+                      (p) => p.presetId !== 'pp_previa'
+                    );
+                    nextOrgans = {
+                      ...nextOrgans,
+                      pp_placenta: {
+                        ...curPlac,
+                        excluded: false,
+                        status: 'abnormal',
+                        selectedPresets: [
+                          ...existingNonPrevia,
+                          { presetId: 'pp_previa', values: { type: mappedType, distance: '' } },
+                        ],
+                      },
+                    };
+                  } else if (patch.placentaLowerEdge === 'Away from internal os') {
+                    const remaining = curPlac.selectedPresets.filter((p) => p.presetId !== 'pp_previa');
+                    if (remaining.length !== curPlac.selectedPresets.length) {
+                      nextOrgans = {
+                        ...nextOrgans,
+                        pp_placenta: {
+                          ...curPlac,
+                          status: remaining.length > 0 || curPlac.customFinding.trim() ? 'abnormal' : 'normal',
+                          selectedPresets: remaining,
+                        },
+                      };
+                    }
+                  }
+                }
                 if (patch.cervixLengthCm !== undefined && patch.cervixLengthCm.trim() !== '') {
                   const curCx = prev.organs.pp_cervix ?? DEFAULT_ORGAN;
                   if (curCx.excluded) {
@@ -1388,6 +1713,7 @@ export default function App() {
             }
             generatedFindingsPlainText={generatedFindingsPlainText}
             adviceList={draft.adviceList}
+            recommendedAdvice={recommendedAdvice}
             onToggleAdvice={handleToggleAdvice}
             customAdvice={draft.customAdvice}
             onChangeCustomAdvice={(val) =>
@@ -1480,6 +1806,8 @@ export default function App() {
         isOpen={historyOpen}
         onClose={() => setHistoryOpen(false)}
         reports={reports}
+        templates={allTemplates}
+        onAddQueuePatient={handleAddQueuePatient}
         onLoadReport={handleLoadHistoryReport}
         onDeleteReport={handleDeleteReport}
       />

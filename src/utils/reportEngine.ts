@@ -799,7 +799,11 @@ function buildAbnormalResidualNormal(
 }
 
 function isSecondThirdTrimesterTemplate(templateId: string): boolean {
-  return templateId === 'pregnancy_profile' || templateId === 'whole_abdomen_pregnancy';
+  return (
+    templateId === 'pregnancy_profile' ||
+    templateId === 'whole_abdomen_pregnancy' ||
+    templateId === 'obs_doppler_bpp'
+  );
 }
 
 export function renderOrganEntry(
@@ -1259,7 +1263,29 @@ export function renderOrganEntry(
   const resolvedInstances: Array<{ presetId: string; values: Record<string, string> }> = [];
   let suppressLiveSummary = false;
 
+  const activeRawIds = new Set(effectiveState.selectedPresets.map((sp) => sp.presetId));
+  const hasCalcCholecystitis =
+    organ.id === 'gall_bladder' &&
+    activeRawIds.has('gb_stone') &&
+    (activeRawIds.has('gb_cholecystitis') || activeRawIds.has('gb_chronic_cholecystitis'));
+  const hasCombinedFattyHepatomegaly =
+    organ.id === 'liver' &&
+    activeRawIds.has('liver_fatty') &&
+    activeRawIds.has('liver_hepatomegaly');
+  const hepatomegalySelection = hasCombinedFattyHepatomegaly
+    ? effectiveState.selectedPresets.find((sp) => sp.presetId === 'liver_hepatomegaly')
+    : undefined;
+  const gbStoneSelection = hasCalcCholecystitis
+    ? effectiveState.selectedPresets.find((sp) => sp.presetId === 'gb_stone')
+    : undefined;
+
   for (const selected of effectiveState.selectedPresets) {
+    if (hasCombinedFattyHepatomegaly && selected.presetId === 'liver_hepatomegaly') {
+      continue;
+    }
+    if (hasCalcCholecystitis && selected.presetId === 'gb_stone') {
+      continue;
+    }
     const resolved = resolvePresetSelection(selected.presetId, selected.values, allPresets);
     if (!resolved) continue;
     const { preset, resolvedValues } = resolved;
@@ -1279,6 +1305,86 @@ export function renderOrganEntry(
     if (preset.id === 'liver_fatty') {
       const grade = filledValues.grade || 'Grade I';
       filledValues.gradeDescription = getFattyLiverDescription(grade);
+      const spanRaw =
+        filledValues.span?.trim() ||
+        hepatomegalySelection?.values.size?.trim() ||
+        '';
+      const spanFormatted = spanRaw ? formatValueWithUnit(spanRaw, 'cm') : '';
+      const isEnlarged =
+        hasCombinedFattyHepatomegaly ||
+        filledValues.liverSize === 'enlarged' ||
+        (filledValues.liverSize === 'mildly enlarged' && Boolean(spanRaw));
+      const baseSizeLabel = hasCombinedFattyHepatomegaly
+        ? 'enlarged in size'
+        : filledValues.liverSize || 'normal in size';
+      filledValues.liverSizePhrase = spanFormatted
+        ? `${baseSizeLabel} (span: ${spanFormatted})`
+        : baseSizeLabel;
+      filledValues.fattyImpression = isEnlarged
+        ? `Hepatomegaly with ${grade} fatty infiltration of the liver.`
+        : `${grade} fatty infiltration of the liver.`;
+    }
+    if (
+      hasCalcCholecystitis &&
+      (preset.id === 'gb_cholecystitis' || preset.id === 'gb_chronic_cholecystitis')
+    ) {
+      const stoneCount = gbStoneSelection?.values.count || 'single';
+      const stoneSizeTrim = gbStoneSelection?.values.size?.trim() || '';
+      const stoneSizeStr = stoneSizeTrim ? formatValueWithUnit(stoneSizeTrim, 'mm') : '';
+      const stonePhrase =
+        stoneCount === 'multiple'
+          ? stoneSizeStr
+            ? `multiple echogenic calculi (largest measuring ${stoneSizeStr})`
+            : 'multiple echogenic calculi'
+          : stoneSizeStr
+            ? `a single echogenic calculus measuring ${stoneSizeStr}`
+            : 'a single echogenic calculus';
+      const wallTrim = filledValues.size?.trim() || '';
+      const wallPart = wallTrim ? ` (${formatValueWithUnit(wallTrim, 'mm')})` : '';
+      const mergedFinding =
+        preset.id === 'gb_chronic_cholecystitis'
+          ? `Gallbladder is contracted with diffusely thickened wall${wallPart} and contains ${stonePhrase} with posterior acoustic shadowing.`
+          : `Gallbladder is distended with edematous, thickened wall${wallPart}, pericholecystic fluid, positive sonographic Murphy's sign, and ${stonePhrase} with posterior acoustic shadowing.`;
+      const mergedImp =
+        preset.id === 'gb_chronic_cholecystitis'
+          ? 'Calculous chronic cholecystitis.'
+          : 'Features suggestive of acute calculous cholecystitis.';
+      resolvedInstances.push({ presetId: preset.id, values: filledValues });
+      resolvedInstances.push({ presetId: 'gb_stone', values: gbStoneSelection?.values ?? {} });
+      presetFindings.push(mergedFinding);
+      impressionItems.push(mergedImp);
+      rsnaAbnormalPoints.push({
+        key: 'Wall & Calculus',
+        value: mergedFinding,
+      });
+      continue;
+    }
+    if (preset.id === 'kid_rpd') {
+      const side = filledValues.side || 'Bilateral';
+      const grade = filledValues.grade || 'Grade I';
+      if (side === 'Bilateral') {
+        filledValues.rpdSubject = 'Both kidneys show';
+        filledValues.rpdImpression = `Bilateral ${grade} renal parenchymal disease`;
+      } else {
+        filledValues.rpdSubject = `The ${side.toLowerCase()} kidney shows`;
+        filledValues.rpdImpression = `${grade} ${side.toLowerCase()} renal parenchymal disease`;
+      }
+    }
+    if (preset.id === 'kid_ectopic') {
+      filledValues.sideLower = (filledValues.side || 'Right').toLowerCase();
+    }
+    if (
+      preset.id === 'ub_diverticulum' ||
+      preset.id === 'kub_diverticulum' ||
+      preset.id === 'la_diverticulum'
+    ) {
+      const sz = filledValues.size?.trim() || '';
+      const hasDiv = (filledValues.variant || '').includes('diverticulum');
+      filledValues.diverticulumDetail = sz
+        ? hasDiv
+          ? ` (diverticulum measuring ${formatValueWithUnit(sz, 'mm')})`
+          : ` (wall thickness: ${formatValueWithUnit(sz, 'mm')})`
+        : '';
     }
     if (preset.id === 'gb_stone') {
       const sizeTrim = filledValues.size?.trim() || '';
@@ -1294,6 +1400,11 @@ export function renderOrganEntry(
           ? `a single echogenic calculus measuring ${sizeStr}`
           : 'a single echogenic calculus';
       }
+    }
+    if (preset.id === 'pp_iugr') {
+      const fTarget = filledValues.fetus || 'Single / Both';
+      filledValues.fetusTargetPhrase =
+        fTarget === 'Twin A' || fTarget === 'Twin B' ? ` in ${fTarget}` : '';
     }
     if (preset.id === 'pp_previa') {
       const distTrim = filledValues.distance?.trim() || '';
@@ -1439,7 +1550,7 @@ export function generateAutoImpression(params: {
     softTissue,
   } = params;
 
-  const abnormalities: string[] = [];
+  const rawAbnormalities: string[] = [];
   let suppressLiveSummary = false;
 
   for (const organ of visibleOrgans) {
@@ -1456,16 +1567,30 @@ export function generateAutoImpression(params: {
       if (entry.suppressLiveSummary) suppressLiveSummary = true;
       for (const imp of entry.impressionItems) {
         const clean = imp.trim().replace(/\.$/, '');
-        if (clean) abnormalities.push(clean);
+        if (clean) rawAbnormalities.push(clean);
       }
     }
   }
 
-  // Include KUB PVR significance if abnormal
-  if (template.kind === 'kub') {
+  // Include KUB PVR significance if abnormal (unless Foley catheter in situ)
+  const hasKubFoley =
+    organStates.kub_bladder?.status === 'abnormal' &&
+    organStates.kub_bladder.selectedPresets.some((p) => p.presetId === 'kub_foley');
+  if (template.kind === 'kub' && !hasKubFoley) {
     const pvr = calculatePvr(kubPvr);
     if (pvr.impressionLine) {
-      abnormalities.push(pvr.impressionLine.replace(/\.$/, ''));
+      rawAbnormalities.push(pvr.impressionLine.replace(/\.$/, ''));
+    }
+  }
+
+  // Deduplicate identical impression lines across organs (e.g. bilateral MNG / epididymo-orchitis)
+  const seenImpressionKeys = new Set<string>();
+  const abnormalities: string[] = [];
+  for (const item of rawAbnormalities) {
+    const normKey = item.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (!seenImpressionKeys.has(normKey)) {
+      seenImpressionKeys.add(normKey);
+      abnormalities.push(item);
     }
   }
 
@@ -1512,9 +1637,12 @@ export function generateAutoImpression(params: {
     }
 
     if (abnormalities.length === 0) {
-      const normalText = isWholeAbdPreg && pregnancy.cardiacActivity !== 'Absent'
-        ? `Normal abdominal sonographic study with ${summaryLine.charAt(0).toLowerCase()}${summaryLine.slice(1)}.`
-        : `${summaryLine}.`;
+      const normalText =
+        isWholeAbdPreg && pregnancy.cardiacActivity !== 'Absent'
+          ? `Normal abdominal sonographic study with ${summaryLine.charAt(0).toLowerCase()}${summaryLine.slice(1)}.`
+          : template.id === 'obs_doppler_bpp' && pregnancy.cardiacActivity !== 'Absent'
+            ? `${summaryLine}, normal feto-placental colour Doppler indices, and normal biophysical profile (8/8).`
+            : `${summaryLine}.`;
       return {
         isNormal: pregnancy.cardiacActivity !== 'Absent',
         lines: [normalText],
@@ -1531,7 +1659,7 @@ export function generateAutoImpression(params: {
     };
   }
 
-  // Breast & Axilla: Auto-include ACR BI-RADS category in Impression
+  // Breast & Axilla: Auto-include ACR BI-RADS category in Impression (never contradict abnormal findings with BI-RADS 1)
   if (template.kind === 'breast') {
     const sideLabel =
       breast?.side === 'Right Breast'
@@ -1539,23 +1667,52 @@ export function generateAutoImpression(params: {
         : breast?.side === 'Left Breast'
           ? 'Left Breast & Axilla'
           : 'Bilateral Breast & Axilla';
-    const biradsLabel = breast?.birads || 'BI-RADS 1: Negative';
+    const rawBirads = breast?.birads || 'BI-RADS 1: Negative';
 
     if (abnormalities.length === 0) {
-      const normalLine = `Normal sonographic study of ${sideLabel} (${biradsLabel}).`;
+      const normalLine = `Normal sonographic study of ${sideLabel} (${rawBirads}).`;
       return {
-        isNormal: biradsLabel === 'BI-RADS 1: Negative',
+        isNormal: rawBirads === 'BI-RADS 1: Negative',
         lines: [normalLine],
         formattedText: normalLine,
       };
     }
 
-    const withBirads = [...abnormalities, `ACR Assessment: ${biradsLabel}`];
+    const hasMalignantPreset = Object.values(organStates).some(
+      (st) =>
+        st?.status === 'abnormal' &&
+        st.selectedPresets.some((p) => p.presetId === 'br_malignant')
+    );
+    const effectiveBirads =
+      rawBirads === 'BI-RADS 1: Negative'
+        ? hasMalignantPreset
+          ? 'BI-RADS 4: Suspicious'
+          : 'BI-RADS 2: Benign'
+        : hasMalignantPreset &&
+            (rawBirads === 'BI-RADS 2: Benign' || rawBirads === 'BI-RADS 3: Probably Benign')
+          ? 'BI-RADS 4: Suspicious'
+          : rawBirads;
+
+    const withBirads = [...abnormalities, `ACR Assessment: ${effectiveBirads}`];
     const numbered = withBirads.map((item, idx) => `${idx + 1}. ${item}.`);
     return {
       isNormal: false,
       lines: numbered,
       formattedText: numbered.join('\n'),
+    };
+  }
+
+  // KUB: Only mention insignificant PVR when post-void residual volume was actually measured
+  if (template.kind === 'kub' && abnormalities.length === 0) {
+    const pvr = calculatePvr(kubPvr);
+    const normalLine =
+      pvr.postVoidMl !== null
+        ? 'Normal sonographic study of KUB region with insignificant post-void residual urine.'
+        : 'Normal sonographic study of KUB region.';
+    return {
+      isNormal: true,
+      lines: [normalLine],
+      formattedText: normalLine,
     };
   }
 

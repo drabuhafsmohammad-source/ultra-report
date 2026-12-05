@@ -161,6 +161,9 @@ export function createFreshDraft(
 ): ReportDraftState {
   const isFemaleDefault =
     templateId === 'early_pregnancy' ||
+    templateId === 'abortion_loss' ||
+    templateId === 'follicular_monitoring' ||
+    templateId === 'obs_doppler_bpp' ||
     templateId === 'pregnancy_profile' ||
     templateId === 'whole_abdomen_pregnancy' ||
     templateId === 'postpartum' ||
@@ -188,6 +191,14 @@ export function createFreshDraft(
       : templateId === 'whole_abdomen_pregnancy'
         ? {
             pp_cervix: {
+              status: 'normal',
+              measurement: '',
+              selectedPresets: [],
+              customFinding: '',
+              customImpression: '',
+              excluded: true,
+            },
+            pp_anatomy: {
               status: 'normal',
               measurement: '',
               selectedPresets: [],
