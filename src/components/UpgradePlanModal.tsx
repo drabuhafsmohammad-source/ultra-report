@@ -17,6 +17,7 @@ interface UpgradePlanModalProps {
   onClose: () => void;
   commercialState: CommercialStateSnapshot;
   onUpdateCommercialState: (next: CommercialStateSnapshot) => void;
+  onOpenAccount?: () => void;
 }
 
 export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
@@ -24,6 +25,7 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
   onClose,
   commercialState,
   onUpdateCommercialState,
+  onOpenAccount,
 }) => {
   const { currentUser, currentCentre, pricing } = commercialState;
   const isCentre =
@@ -110,14 +112,28 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
               {isCentre ? 'Diagnostic Centre Plan & Flexible Seats' : 'Personal Plan & Renewal'}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
+          <div className="flex items-center gap-2">
+            {onOpenAccount && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAccount();
+                }}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Account / Sign Out
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
             aria-label="Close upgrade modal"
             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
+          </div>
         </div>
 
         <div className="clinical-scroll flex-1 overflow-y-auto p-5 space-y-4">

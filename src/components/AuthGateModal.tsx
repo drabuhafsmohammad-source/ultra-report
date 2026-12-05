@@ -434,7 +434,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                     : 'Activate 30-Day Personal Free Trial'}
               </button>
             </form>
-          ) : (
+          ) : !currentUser ? (
             <>
               {/* 2-Tab Login Switcher */}
               <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
@@ -590,7 +590,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                 </form>
               )}
             </>
-          )}
+          ) : null}
 
           {error && (
             <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">

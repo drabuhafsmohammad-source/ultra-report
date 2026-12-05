@@ -1482,7 +1482,14 @@ export default function App() {
         onMobileTabChange={setMobileTab}
         accountLabel={accountPillLabel}
         accountRole={commercialState.currentUser?.role ?? null}
-        onOpenAccount={() => setAuthOpen(true)}
+        onOpenAccount={() => {
+          const user = commercialState.currentUser;
+          if (user && user.role !== 'super_admin' && user.role !== 'centre_staff') {
+            setUpgradeOpen(true);
+          } else {
+            setAuthOpen(true);
+          }
+        }}
         onOpenCentreAdmin={() => setCentreAdminOpen(true)}
         onOpenSuperAdmin={() => setSuperAdminOpen(true)}
       />
@@ -1947,6 +1954,7 @@ export default function App() {
         onClose={() => setUpgradeOpen(false)}
         commercialState={commercialState}
         onUpdateCommercialState={setCommercialState}
+        onOpenAccount={() => setAuthOpen(true)}
       />
 
       <CentreAdminModal
